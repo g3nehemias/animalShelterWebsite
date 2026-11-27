@@ -28,14 +28,14 @@
 .admin-application-list {
     display: flex;
     flex-direction: column;
-    gap: 15px;
+    gap: 20px;
 }
 
 .admin-application-card {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 20px;
+    gap: 30px;
     padding: 22px;
     background-color: #fffefa;
     border: 1px solid #e0ded6;

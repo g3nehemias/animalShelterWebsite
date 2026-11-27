@@ -18,7 +18,9 @@ function AdminAnimals({
     onNavigate,
     onSaveAnimal,
     onArchiveAnimal,
-    onLogout
+    onLogout,
+    currentUser,
+    hasPermission
 }) {
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('All');
@@ -105,10 +107,11 @@ function AdminAnimals({
         <div className="admin-page">
             <aside className="admin-sidebar">
                 <div className="admin-brand">
-                    <h2>Shelter Admin</h2>
+                    <h2>Animal Shelter</h2>
                     <p>Management System</p>
                 </div>
 
+                
                 <nav className="admin-menu">
                     <button
                         className="admin-menu-item"
@@ -121,39 +124,65 @@ function AdminAnimals({
                         Animal Management
                     </button>
 
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-applications')}
-                    >
-                        Applications  
-                    </button>
+                    {hasPermission('applications') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-applications')}
+                        >
+                            Applications
+                        </button>
+                    )}
 
-                    <button className="admin-menu-item" 
-                         onClick={() => onNavigate('admin-medical-records')}
-                    >
-                        Medical Records
-                    </button>
+                    {hasPermission('medical-records') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-medical-records')}
+                        >
+                            Medical Records
+                        </button>
+                    )}
 
-                    <button className="admin-menu-item" 
-                        onClick={() => onNavigate('admin-appointments')}
-                    >
-                        Appointments
-                    </button>
+                    {hasPermission('appointments') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-appointments')}
+                        >
+                            Appointments
+                        </button>
+                    )}
 
-                    <button className="admin-menu-item" 
-                        onClick={() => onNavigate('admin-inventory')}
-                    >
-                        Inventory
-                    </button>
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-users')}
-                    >
-                        User Management
-                    </button>
+                    {hasPermission('inventory') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-inventory')}
+                        >
+                            Inventory
+                        </button>
+                    )}
+
+                    {hasPermission('staff-schedule') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-staff-schedule')}
+                        >
+                            Staff Schedule
+                        </button>
+                    )}
+
+                    {hasPermission('users') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-users')}
+                        >
+                            User Management
+                        </button>
+                    )}
                 </nav>
+
 
                 <button
                     className="admin-logout"
-                    onClick={() => onNavigate('login')}
+                    onClick={onLogout}
                 >
                     Log Out
                 </button>
@@ -163,15 +192,23 @@ function AdminAnimals({
                 <header className="admin-header">
                     <div>
                         <h1>Animal Management</h1>
-                        <p>Add, update, and manage shelter animals.</p>
+                        <p> Welcome, {currentUser?.firstName || 'User'}.
+                            Manage shelter animals.
+                        </p>
                     </div>
 
-                    <button
-                        className="add-animal-button"
-                        onClick={openAddForm}
-                    >
-                        + Add New Animal
-                    </button>
+                     <span className="admin-role">
+                        {currentUser?.role}
+                    </span>
+
+                    {hasPermission('animals') && (
+                        <button
+                            className="add-animal-button"
+                            onClick={openAddForm}
+                        >
+                            + Add New Animal
+                        </button>
+                    )}
                 </header>
 
                 <section className="animal-management-tools">
@@ -200,7 +237,7 @@ function AdminAnimals({
                     </button>
                 </section>
 
-                {showForm && (
+                {hasPermission('animal') && showForm && (
                     <section className="animal-form-card">
                         <h2>{editingAnimal ? 'Edit Animal' : 'Add New Animal'}</h2>
 
@@ -351,18 +388,20 @@ function AdminAnimals({
                                         <p>Size: {animal.size}</p>
 
                                         <div className="admin-animal-actions">
-                                            <button
-                                                onClick={() => openEditForm(animal)}
-                                            >
-                                                Edit
-                                            </button>
+                                            {hasPermission('animals') && (
+                                                <>
+                                                    <button onClick={() => openEditForm(animal)}>
+                                                        Edit
+                                                    </button>
 
-                                            <button
-                                                className="archive-animal-button"
-                                                onClick={() => handleArchive(animal)}
-                                            >
-                                                {animal.archived ? 'Restore' : 'Archive'}
-                                            </button>
+                                                    <button
+                                                        className="archive-animal-button"
+                                                        onClick={() => handleArchive(animal)}
+                                                    >
+                                                        {animal.archived ? 'Restore' : 'Archive'}
+                                                    </button>
+                                                </>
+                                            )}
                                         </div>
                                     </div>
                                 </article>

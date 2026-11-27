@@ -5,7 +5,9 @@ function AdminApplications ({
     applications,
     onNavigate,
     onUpdateStatus,
-    onLogout
+    onLogout,
+    currentUser,
+    hasPermission
 }) {
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('All');
@@ -25,48 +27,73 @@ function AdminApplications ({
         <div className="admin-page">
              <aside className="admin-sidebar">
                 <div className="admin-brand">
-                    <h2>Shelter Admin</h2>
+                    <h2>Animal Shelter</h2>
                     <p>Management System</p>
                 </div>
 
                 <nav className="admin-menu">
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-dashboard')}>
+                    <button
+                        className="admin-menu-item"
+                        onClick={() => onNavigate('admin-dashboard')}
+                    >
                         Dashboard
                     </button>
 
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-animals')}>
+                    <button
+                        className="admin-menu-item"
+                        onClick={() => onNavigate('admin-animals')}
+                    >
                         Animal Management
                     </button>
 
-                    <button className="admin-menu-item active">
-                        Applications
-                    </button>
+                    {hasPermission('applications') && (
+                        <button className="admin-menu-item active">
+                            Applications
+                        </button>
+                    )}
 
-                    <button className="admin-menu-item"
-                         onClick={() => onNavigate('admin-medical-records')}
+                    <button
+                        className="admin-menu-item"
+                        onClick={() => onNavigate('admin-medical-records')}
                     >
                         Medical Records
                     </button>
 
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-appointments')}
-                    >
-                        Appointments
-                    </button>
+                    {hasPermission('appointments') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-appointments')}
+                        >
+                            Appointments
+                        </button>
+                    )}
 
-                    <button className="admin-menu-item" 
-                        onClick={() => onNavigate('admin-inventory')}
-                    >
-                        Inventory
-                    </button>
+                    {hasPermission('inventory') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-inventory')}
+                        >
+                            Inventory
+                        </button>
+                    )}
 
-                    <button className="admin-menu-item" 
-                        onClick={() => onNavigate('admin-users')}
-                    >
-                        User Management
-                    </button>
+                    {hasPermission('staff-schedule') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-staff-schedule')}
+                        >
+                            Staff Schedule
+                        </button>
+                    )}
+
+                    {hasPermission('users') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-users')}
+                        >
+                            User Management
+                        </button>
+                    )}
                 </nav>
 
                 <button className="admin-logout" onClick={onLogout}>
@@ -78,8 +105,13 @@ function AdminApplications ({
                 <header className="admin-header">
                     <div>
                         <h1>Application Management</h1>
-                        <p>Review and manage adoption applications</p>
+                        <p>
+                            Welcome, {currentUser?.firstName || 'User'}.
+                            Review and manage adoption applications.
+                        </p>
                     </div>
+
+                    <span className="admin-role">{currentUser?.role}</span>
                 </header>
 
                 <section className="admin-application-content">
@@ -102,7 +134,7 @@ function AdminApplications ({
                         </select>
                     </div>
 
-                    <div className="admin-applications-list">
+                    <div className="admin-application-list">
                         {filteredApplications.length === 0 ? (
                             <p>No Applications found</p>
                         ) : (
@@ -112,32 +144,34 @@ function AdminApplications ({
                                         <h3>{application.animalName}</h3>
                                         <p>Application ID: {application.id}</p>
                                         <p>Submitted: {application.date}</p>
-                                        <span className={'application-status ${application.status.toLowerCase()}'}>
+                                        <span className={`application-status ${application.status.toLowerCase()}`}>
                                             {application.status}
                                         </span>
                                     </div>
 
-                                    <div className="application-actions">
-                                        <button
-                                            onClick={() => onUpdateStatus(application.id, 'Acceptable')}
-                                            disabled={application.status === 'Accepted'}
-                                        >
-                                            Approve
-                                        </button>
+                                    {hasPermission('applicatrion') && (
+                                        <div className="application-actions">
+                                            <button
+                                                onClick={() => onUpdateStatus(application.id, 'Accepted')}
+                                                disabled={application.status === 'Accepted'}
+                                            >
+                                                Approve
+                                            </button>
 
-                                        <button 
-                                            onClick={() => onUpdateStatus(application.id, 'Rejected')}
-                                            disabled={application.status === 'Rejected'}
-                                        >
-                                            Reject
-                                        </button>
+                                            <button 
+                                                onClick={() => onUpdateStatus(application.id, 'Rejected')}
+                                                disabled={application.status === 'Rejected'}
+                                            >
+                                                Reject
+                                            </button>
 
-                                        <button
-                                            onClick={() => onUpdateStatus(application.id, 'Pending')}
-                                        >
-                                            Reset
-                                        </button>
-                                    </div>
+                                            <button
+                                                onClick={() => onUpdateStatus(application.id, 'Pending')}
+                                            >
+                                                Reset
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
                             ))
                         )}

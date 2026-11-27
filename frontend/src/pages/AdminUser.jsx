@@ -8,7 +8,9 @@ function AdminUsers({
     onAddUser,
     onUpdateUser,
     onDeleteUser,
-    onLogout
+    onLogout,
+    currentUser,
+    hasPermission
 }) {
     const emptyForm = {
         firstName: '',
@@ -18,7 +20,8 @@ function AdminUsers({
         role: 'Adopter',
         status: 'Active'
     };
-
+    
+    const canManageUsers = hasPermission('users');
     const [search, setSearch] = useState('');
     const [roleFilter, setRoleFilter] = useState('All');
     const [showForm, setShowForm] = useState(false);
@@ -37,6 +40,10 @@ function AdminUsers({
 
         return matchesSearch && matchesRole;
     });
+
+    if (!canManageUsers) {
+        return null;
+    }
 
     function handleInputChange(event) {
         const { name, value } = event.target;
@@ -69,6 +76,8 @@ function AdminUsers({
     function handleSubmit(event) {
         event.preventDefault();
 
+        if (!canManageUsers) return;
+
         const userData = {
             ...formData,
             firstName: formData.firstName.trim(),
@@ -97,6 +106,8 @@ function AdminUsers({
     }
 
     function handleToggleStatus(user) {
+        if (!canManageUsers) return;
+
         onUpdateUser(user.id, {
             status: user.status === 'Active' ? 'Inactive' : 'Active'
         });
@@ -111,37 +122,58 @@ function AdminUsers({
                 </div>
 
                 <nav className="admin-menu">
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-dashboard')}>
+                    <button
+                        className="admin-menu-item"
+                        onClick={() => onNavigate('admin-dashboard')}
+                    >
                         Dashboard
                     </button>
 
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-animals')}>
+                    <button
+                        className="admin-menu-item"
+                        onClick={() => onNavigate('admin-animals')}
+                    >
                         Animal Management
                     </button>
 
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-applications')}>
+                    <button
+                        className="admin-menu-item"
+                        onClick={() => onNavigate('admin-applications')}
+                    >
                         Applications
                     </button>
 
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-medical-records')}>
+                    <button
+                        className="admin-menu-item"
+                        onClick={() => onNavigate('admin-medical-records')}
+                    >
                         Medical Records
                     </button>
 
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-appointments')}>
+                    <button
+                        className="admin-menu-item"
+                        onClick={() => onNavigate('admin-appointments')}
+                    >
                         Appointments
                     </button>
 
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-inventory')}>
+                    <button
+                        className="admin-menu-item"
+                        onClick={() => onNavigate('admin-inventory')}
+                    >
                         Inventory
                     </button>
 
-                    <button className="admin-menu-item active">
+                    <button
+                        className="admin-menu-item"
+                        onClick={() => onNavigate('admin-staff-schedule')}
+                    >
+                        Staff Schedule
+                    </button>
+
+                    <button
+                        className="admin-menu-item active"
+                    >
                         User Management
                     </button>
                 </nav>
@@ -155,15 +187,21 @@ function AdminUsers({
                 <header className="admin-header">
                     <div>
                         <h1>User Management</h1>
-                        <p>Manage shelter accounts and permissions.</p>
+                        <p>
+                            Welcome, {currentUser?.firstName || 'User'}.
+                            Manage shelter accounts and permissions.
+                        </p>
                     </div>
 
-                    <button
-                        className="users-add-button"
-                        onClick={handleAddClick}
-                    >
-                        + Add User
-                    </button>
+                    <span className="admin-role">{currentUser?.role}</span>
+                    {canManageUsers && (
+                        <button
+                            className="users-add-button"
+                            onClick={handleAddClick}
+                        >
+                            + Add User
+                        </button>
+                    )}
                 </header>
 
                 <section className="users-stats">
@@ -178,12 +216,12 @@ function AdminUsers({
                     </div>
 
                     <div className="users-stat-card">
-                        <h3>Administrators</h3>
-                        <p>{users.filter((user) => user.role === 'Admin').length}</p>
+                        <h3>Shelter Managers</h3>
+                        <p>{users.filter((user) => user.role === 'Shelter Manager').length}</p>
                     </div>
                 </section>
 
-                {showForm && (
+                {canManageUsers && showForm && (
                     <form className="users-form" onSubmit={handleSubmit}>
                         <h2>{editingUser ? 'Edit User' : 'Add New User'}</h2>
 
@@ -227,7 +265,9 @@ function AdminUsers({
                             onChange={handleInputChange}
                         >
                             <option value="Admin">Admin</option>
+                            <option value="Shelter Manager">Shelter Manager</option>
                             <option value="Staff">Staff</option>
+                            <option value="Veterinarian">Veterinarian</option>
                             <option value="Adopter">Adopter</option>
                         </select>
 
@@ -268,7 +308,9 @@ function AdminUsers({
                         >
                             <option value="All">All Roles</option>
                             <option value="Admin">Admin</option>
+                            <option value="Shelter Manager">Shelter Manager</option>
                             <option value="Staff">Staff</option>
+                            <option value="Veterinarian">Veterinarian</option>
                             <option value="Adopter">Adopter</option>
                         </select>
                     </div>
@@ -292,19 +334,21 @@ function AdminUsers({
                                         </span>
                                     </div>
 
-                                    <div className="users-actions">
-                                        <button onClick={() => handleEditClick(user)}>
-                                            Edit
-                                        </button>
+                                    {canManageUsers && (
+                                        <div className="users-actions">
+                                            <button onClick={() => handleEditClick(user)}>
+                                                Edit
+                                            </button>
 
-                                        <button onClick={() => handleToggleStatus(user)}>
-                                            {user.status === 'Active' ? 'Deactivate' : 'Activate'}
-                                        </button>
+                                            <button onClick={() => handleToggleStatus(user)}>
+                                                {user.status === 'Active' ? 'Deactivate' : 'Activate'}
+                                            </button>
 
-                                        <button onClick={() => onDeleteUser(user.id)}>
-                                            Delete
-                                        </button>
-                                    </div>
+                                            <button onClick={() => onDeleteUser(user.id)}>
+                                                Delete
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
                             ))
                         )}

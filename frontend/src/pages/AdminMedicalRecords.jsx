@@ -5,11 +5,14 @@ function AdminMedicalRecords({
     medicalRecords,
     onNavigate,
     onAddRecord,
-    onLogout
+    onLogout,
+    currentUser,
+    hasPermission
 }) {
     const [search, setSearch] = useState('');
     const [typeFilter, setTypeFilter] = useState('All');
     const [showForm, setShowForm] = useState(false);
+    const canEditMedicalRecords = hasPermission('edit-medical-records');
 
     const [formData, setFormData] = useState({
         animalId: '',
@@ -51,6 +54,8 @@ function AdminMedicalRecords({
     function handleSubmit(event) {
         event.preventDefault();
 
+        if (!canEditMedicalRecords) return;
+
         if (!formData.animalId || !formData.date || !formData.treatment) {
             return;
         }
@@ -77,47 +82,75 @@ function AdminMedicalRecords({
         <div className="admin-page">
             <aside className="admin-sidebar">
                 <div className="admin-brand">
-                    <h2>Shelter Admin</h2>
+                    <h2>Animal Shelter</h2>
                     <p>Management System</p>
                 </div>
 
                 <nav className="admin-menu">
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-dashboard')}>
+                    <button
+                        className="admin-menu-item"
+                        onClick={() => onNavigate('admin-dashboard')}
+                    >
                         Dashboard
                     </button>
 
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-animals')}>
+                    <button
+                        className="admin-menu-item"
+                        onClick={() => onNavigate('admin-animals')}
+                    >
                         Animal Management
                     </button>
 
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-applications')}>
-                        Applications
-                    </button>
+                    {hasPermission('applications') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-applications')}
+                        >
+                            Applications
+                        </button>
+                    )}
 
-                    <button className="admin-menu-item active">
-                        Medical Records
-                    </button>
+                   {hasPermission('medical-records') && (
+                        <button className="admin-menu-item active">
+                            Medical Records
+                        </button>
+                    )}
 
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-appointments')}
-                    >
-                        Appointments
-                    </button>
+                    {hasPermission('appointments') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-appointments')}
+                        >
+                            Appointments
+                        </button>
+                    )}
 
-                    <button className="admin-menu-item" 
-                        onClick={() => onNavigate('admin-inventory')}
-                    >
-                        Inventory
-                    </button>
+                    {hasPermission('inventory') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-inventory')}
+                        >
+                            Inventory
+                        </button>
+                    )}
 
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-users')}
-                    >
-                        User Management
-                    </button>
+                    {hasPermission('staff-schedule') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-staff-schedule')}
+                        >
+                            Staff Schedule
+                        </button>
+                    )}
+
+                    {hasPermission('users') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-users')}
+                        >
+                            User Management
+                        </button>
+                    )}
                 </nav>
 
                 <button className="admin-logout" onClick={onLogout}>
@@ -128,19 +161,26 @@ function AdminMedicalRecords({
             <main className="admin-main">
                 <header className="admin-header">
                     <div>
-                        <h1>Medical Records</h1>
-                        <p>Track animal health, treatments, and vaccinations</p>
-                    </div>
+                    <h1>Medical Records</h1>
+                    <p>
+                        Welcome, {currentUser?.firstName || 'User'}.
+                        Track animal health, treatments, and vaccinations.
+                    </p>
+                </div>
 
-                    <button
-                        className="medical-add-button"
-                        onClick={() => setShowForm(!showForm)}
-                    >
-                        {showForm ? 'Cancel' : 'Add Medical Record'}
-                    </button>
+                <span className="admin-role">{currentUser?.role}</span>
+
+                    {canEditMedicalRecords && (
+                        <button
+                            className="medical-add-button"
+                            onClick={() => setShowForm(!showForm)}
+                        >
+                            {showForm ? 'Cancel' : 'Add Medical Record'}
+                        </button>
+                    )}
                 </header>
 
-                {showForm && (
+                {canEditMedicalRecords && showForm && (
                     <form className="medical-form" onSubmit={handleSubmit}>
                         <h2>Add Medical Record</h2>
 
@@ -151,7 +191,7 @@ function AdminMedicalRecords({
                             onChange={handleInputChange}
                             required
                         >
-                            <option value="">Select an animals</option>
+                            <option value="">Select an animal</option>
                             {activeAnimals.map((animal) => (
                                 <option key={animal.id} value={animal.id}>
                                     {animal.name} - {animal.species}
@@ -163,7 +203,7 @@ function AdminMedicalRecords({
                         <input
                             type="date"
                             name="date"
-                            value={FormData.date}
+                            value={formData.date}
                             onChange={handleInputChange}
                             required
                         />

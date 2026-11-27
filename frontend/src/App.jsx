@@ -14,9 +14,65 @@ import AdminMedicalRecords from './pages/AdminMedicalRecords';
 import AdminAppointments from './pages/AdminAppointments';
 import AdminInventory from './pages/AdminInventory';
 import AdminUsers from './pages/AdminUser';
+import AdminAnimalProfile from './pages/AdminAnimalProfile';
+import AdminStaffSchedule from './pages/AdminStaffSchedule';
+
+const ROLE_PERMISSIONS = {
+  'Admin': [
+    'dashboard',
+    'animals',
+    'applications',
+    'medical-records',
+    'appointments',
+    'inventory',
+    'staff-schedule',
+    'users'
+  ],
+
+  'Shelter Manager': [
+    'dashboard',
+    'animals',
+    'applications',
+    'medical-records',
+    'appointments',
+    'inventory',
+    'staff-schedule'
+  ],
+
+  'Staff': [
+    'dashboard',
+    'animals',
+    'applications',
+    'medical-records',
+    'appointments',
+    'inventory'
+  ],
+
+  'Veterinarian': [
+    'dashboard',
+    'animals',
+    'applications',
+    'medical-records',
+    'edit-medical-records',
+    'appointments',
+    'inventory'
+  ]
+};
+
+const PAGE_PERMISSIONS = {
+    'admin-dashboard': 'dashboard',
+    'admin-animals': 'animals',
+    'admin-animal-profile': 'animals',
+    'admin-applications': 'applications',
+    'admin-medical-records': 'medical-records',
+    'admin-appointments': 'appointments',
+    'admin-inventory': 'inventory',
+    'admin-users': 'users',
+    'admin-staff-schedule': 'staff-schedule'
+};
 
 function App() {
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [currentUser, setCurrentUser] = useState(null);
   const [medicalRecords, setMedicalRecords] = useState([]);
   const [appointments, setAppointments] = useState([]);
   const [showPassword, setShowPassword] = useState(false);
@@ -26,6 +82,7 @@ function App() {
   const [isRegistering, setIsRegistering] = useState(false);
   const [currentPage, setCurrentPage] = useState('login');
   const [selectedAnimal, setSelectedAnimal] = useState(null);
+  const [selectedAdminAnimal, setSelectedAdminAnimal] = useState(null);
   const [applications, setApplications] = useState([
     {
         id: 101,
@@ -188,8 +245,34 @@ function App() {
         phone: '417-555-0102',
         role: 'Adopter',
         status: 'Active'
+    },
+    {
+      id: 4,
+      firstName: 'James',
+      lastName: 'Wilson',
+      email: 'vet@example.com',
+      phone: '417-555-0103',
+      role: 'Veterinarian',
+      status: 'Active'
+    },
+    {
+      id: 5,
+      firstName: 'Jane',
+      lastName: 'Doe',
+      email: 'jane@example.com',
+      phone: '417-555-0104',
+      role: 'Shelter Manager',
+      status: 'Active'
     }
   ]);
+  const [adoptionHistory, setAdoptionHistory] = useState([]);
+  const [schedules, setSchedules] = useState([]);
+
+  function hasPermission(permission) {
+    if (!currentUser) return false;
+
+    return ROLE_PERMISSIONS[currentUser.role]?.includes(permission) || false;
+  }
 
   function handleLogin(event) {
     event.preventDefault();
@@ -199,37 +282,97 @@ function App() {
       return;
     }
 
-    if (email === 'admin@gmail.com' && password === 'admin1') {
-      setIsAdmin(true);
-      setCurrentPage('admin-dashboard');
-      return;
+    const user = users.find(
+        (item) =>
+            item.email.toLowerCase() === email.toLowerCase() &&
+            item.status === 'Active'
+    );
+
+    if (user) {
+        setCurrentUser(user);
+        setCurrentPage(
+            user.role === 'Adopter' ? 'home' : 'admin-dashboard'
+        );
+        setMessage('');
+        return;
     }
-    /* setMessage ('Login form is ready! Backend authentication will be connected later.'); <- This will be used later */
-    setIsAdmin(false);
-    setCurrentPage('home');
+
+    if (email === 'admin@gmail.com' && password === 'admin1') {
+        const manager = users.find(
+            (item) => item.email === 'admin@gmail.com'
+        );
+
+        setCurrentUser({
+            ...manager,
+            role: 'Shelter Manager'
+        });
+
+        setCurrentPage('admin-dashboard');
+        setMessage('');
+        return;
+    }
+
+    setMessage('Invalid email or password.');
   }
 
   function handleAddUser(user) {
+    if (!hasPermission('users')) return;
+
     setUsers((previousUsers) => [user, ...previousUsers]);
   }
 
   function handleUpdateUser(userId, updatedUser) {
-      setUsers((previousUsers) =>
-          previousUsers.map((user) =>
-              user.id === userId
-                  ? { ...user, ...updatedUser }
-                  : user
-          )
-      );
+    if (!hasPermission('users')) return;
+
+    setUsers((previousUsers) =>
+      previousUsers.map((user) =>
+        user.id === userId
+          ? { ...user, ...updatedUser }
+          : user
+      )
+    );
   }
 
   function handleDeleteUser(userId) {
-      setUsers((previousUsers) =>
-          previousUsers.filter((user) => user.id !== userId)
-      );
+    if (!hasPermission('users')) return;
+
+    setUsers((previousUsers) =>
+      previousUsers.filter((user) => user.id !== userId)
+    );
+  }
+
+  function handleAddShift(shift) {
+    if (!hasPermission('staff-schedule')) return;
+
+    setSchedules((previousSchedules) => [
+      shift,
+      ...previousSchedules
+    ]);
+  }
+
+  function handleUpdateShift(shiftId, updatedShift) {
+    if (!hasPermission('staff-schedule')) return;
+
+    setSchedules((previousSchedules) =>
+      previousSchedules.map((shift) =>
+      shift.id === shiftId
+          ? { ...shift, ...updatedShift }
+          : shift
+      )
+    );
+  }
+
+  function handleDeleteShift(shiftId) {
+    if (!hasPermission('staff-schedule')) return;
+
+    setSchedules((previousSchedules) =>
+      previousSchedules.filter((shift) => shift.id !== shiftId)
+    );
   }
 
   function handleUpdateAppointment(appointmentId, newStatus) {
+    if (!hasPermission('appointments')) return;
+
     setAppointments((previousAppointments) =>
       previousAppointments.map((appointment) =>
         appointment.id === appointmentId
@@ -240,6 +383,8 @@ function App() {
   }
 
   function handleDeleteAppointment(appointmentId) {
+    if (!hasPermission('appointments')) return;
+
     setAppointments((previousAppointments) =>
       previousAppointments.filter(
         (appointment) => appointment.id !== appointmentId
@@ -248,6 +393,8 @@ function App() {
   }
 
   function handleAddItem(item) {
+    if (!hasPermission('inventory')) return;
+
     setInventory((previousInventory) => [
       item,
       ...previousInventory
@@ -255,6 +402,8 @@ function App() {
   }
 
   function handleUpdateItem(itemId, updatedItem) {
+    if (!hasPermission('inventory')) return;
+
     setInventory((previousInventory) =>
       previousInventory.map((item) =>
         item.id === itemId
@@ -265,12 +414,16 @@ function App() {
   }
 
   function handleDeleteItem(itemId) {
+    if (!hasPermission('inventory')) return;
+
     setInventory((previousInventory) =>
       previousInventory.filter((item) => item.id !== itemId)
     );
   }
 
   function handleAddMedicalRecord(record) {
+    if (!hasPermission('edit-medical-records')) return;
+
     setMedicalRecords((previousRecords) => [
       record,
       ...previousRecords
@@ -278,6 +431,8 @@ function App() {
   }
 
   function handleAddAppointment(appointment) {
+    if (!hasPermission('appointments')) return;
+    
     setAppointments((previousAppointments) => [
       appointment,
       ...previousAppointments
@@ -285,6 +440,8 @@ function App() {
   }
 
   function handleUpdateApplicationStatus(applicationId, newStatus) {
+    if (!hasPermission('applications')) return;
+
     setApplications((previousApplications) =>
       previousApplications.map((application) =>
         application.id === applicationId
@@ -295,6 +452,8 @@ function App() {
   }
 
   function handleSaveAnimal(animal) {
+  if (!hasPermission('animals')) return;
+
     setAnimals((previousAnimals) => {
       const existingAnimal = previousAnimals.some(
           (item) => item.id === animal.id
@@ -311,6 +470,8 @@ function App() {
   }
 
   function handleArchiveAnimal(animalId) {
+    if (!hasPermission('animals')) return;
+
     setAnimals((previousAnimals) =>
         previousAnimals.map((animal) =>
             animal.id === animalId
@@ -319,6 +480,54 @@ function App() {
         )
     );
   } 
+
+  function handleAddAdoptionRecord(record) {
+    if (!hasPermission('animals')) return;
+
+    setAdoptionHistory((previousRecords) => [
+        record,
+        ...previousRecords
+    ]);
+  }
+
+  function handleLogout() {
+    setCurrentUser(null);
+    setEmail('');
+    setPassword('');
+    setMessage('');
+    setCurrentPage('login');
+  }
+
+  const requiredPermission = PAGE_PERMISSIONS[currentPage];
+
+  if (requiredPermission && !hasPermission(requiredPermission)) {
+    if (currentUser?.role === 'Adopter') {
+      return (
+        <Home
+          onNavigate={(page, data) => {
+            if (page === 'animal-details') {
+              setSelectedAnimal(data);
+              setCurrentPage('animal-details');
+            } else {
+              setCurrentPage(page);
+            }
+          }}
+          onBrowseAnimals={() => setCurrentPage('animals')}
+        />
+      );
+    }
+
+    if (currentUser) {
+      return (
+        <AdminDashboard
+          onNavigate={setCurrentPage}
+          onLogout={handleLogout}
+          currentUser={currentUser}
+          hasPermission={hasPermission}
+        />
+      );
+    }
+  }
 
   if (currentPage === 'home') {
     return (
@@ -397,14 +606,10 @@ function App() {
   if (currentPage === 'admin-dashboard') {
     return (
       <AdminDashboard
-        onNavigate={(page) => setCurrentPage(page)}
-        onLogout={() => {
-          setIsAdmin(false);
-          setEmail('');
-          setPassword('');
-          setMessage('');
-          setCurrentPage('login');
-        }}
+        onNavigate={setCurrentPage}
+        onLogout={handleLogout}
+        currentUser={currentUser}
+        hasPermission={hasPermission}
       />
     );
   }
@@ -413,17 +618,54 @@ function App() {
     return (
         <AdminAnimals
             animals={animals}
-            onNavigate={(page) => setCurrentPage(page)}
+            onNavigate={(page, data) => {
+              if (page === 'admin-animal-profile') {
+                setSelectedAdminAnimal(data);
+                setCurrentPage(page);
+              } else {
+                setCurrentPage(page);
+              }
+            }}
             onSaveAnimal={handleSaveAnimal}
             onArchiveAnimal={handleArchiveAnimal}
-            onLogout={() => {
-              setIsAdmin(false);
-              setEmail('');
-              setPassword('');
-              setMessage('');
-              setCurrentPage('login');
-            }}
+            onLogout={handleLogout}
+            currentUser={currentUser}
+            hasPermission={hasPermission}
         />
+    );
+  }
+
+  if (currentPage === 'admin-animal-profile') {
+    const animal = animals.find(
+      (item) => item.id === selectedAdminAnimal?.id
+    );
+
+    if (!animal) {
+      return <p>Animal not found.</p>;
+    }
+
+    return (
+      <AdminAnimalProfile
+          animal={animal}
+          medicalRecords={medicalRecords.filter(
+              (record) => Number(record.animalId) === animal.id
+          )}
+          appointments={appointments.filter(
+              (appointment) => Number(appointment.animalId) === animal.id
+          )}
+          applications={applications.filter(
+              (application) => Number(application.animalId) === animal.id
+          )}
+          adoptionHistory={adoptionHistory.filter(
+            (record) => Number(record.animalId) === animal.id
+          )}
+          onAddAdoptionRecord={handleAddAdoptionRecord}
+          onNavigate={(page) => setCurrentPage(page)}
+          onSaveAnimal={handleSaveAnimal}
+          onArchiveAnimal={handleArchiveAnimal}
+          onAddMedicalRecord={handleAddMedicalRecord}
+          onAddAppointment={handleAddAppointment}
+      />
     );
   }
 
@@ -433,13 +675,9 @@ function App() {
         applications={applications}
         onNavigate={(page) => setCurrentPage(page)}
         onUpdateStatus={handleUpdateApplicationStatus}
-        onLogout={() => {
-          setIsAdmin(false);
-          setEmail('');
-          setPassword('');
-          setMessage('');
-          setCurrentPage('login');
-        }}
+        onLogout={handleLogout}
+        currentUser={currentUser}
+        hasPermission={hasPermission}
       />
     );
   }
@@ -451,13 +689,9 @@ function App() {
         medicalRecords={medicalRecords}
         onNavigate={(page) => setCurrentPage(page)}
         onAddRecord={handleAddMedicalRecord}
-        onLogout={() => {
-          setIsAdmin(false);
-          setEmail('');
-          setPassword('');
-          setMessage('');
-          setCurrentPage('login');
-        }}
+        onLogout={handleLogout}
+        currentUser={currentUser}
+        hasPermission={hasPermission}
       />
     );
   }
@@ -475,13 +709,9 @@ function App() {
         onAddAppointment={handleAddAppointment}
         onUpdateAppointment={handleUpdateAppointment}
         onDeleteAppointment={handleDeleteAppointment}
-        onLogout={() => {
-          setIsAdmin(false);
-          setEmail('');
-          setPassword('');
-          setMessage('');
-          setCurrentPage('login');
-        }}
+        onLogout={handleLogout}
+        currentUser={currentUser}
+        hasPermission={hasPermission}
       />
     );
   }
@@ -494,13 +724,9 @@ function App() {
         onAddItem={handleAddItem}
         onUpdateItem={handleUpdateItem}
         onDeleteItem={handleDeleteItem}
-        onLogout={() => {
-          setIsAdmin(false);
-          setEmail('');
-          setPassword('');
-          setMessage('');
-          setCurrentPage('login');
-        }}
+        onLogout={handleLogout}
+        currentUser={currentUser}
+        hasPermission={hasPermission}
       />
     );
   }
@@ -513,16 +739,29 @@ function App() {
             onAddUser={handleAddUser}
             onUpdateUser={handleUpdateUser}
             onDeleteUser={handleDeleteUser}
-            onLogout={() => {
-                setIsAdmin(false);
-                setEmail('');
-                setPassword('');
-                setMessage('');
-                setCurrentPage('login');
-            }}
+            onLogout={handleLogout}
+            currentUser={currentUser}
+            hasPermission={hasPermission}
         />
     );
   }
+
+  if (currentPage === 'admin-staff-schedule') {
+    return (
+      <AdminStaffSchedule
+          users={users}
+          schedules={schedules}
+          onNavigate={(page) => setCurrentPage(page)}
+          onAddShift={handleAddShift}
+          onUpdateShift={handleUpdateShift}
+          onDeleteShift={handleDeleteShift}
+          onLogout={handleLogout}
+          currentUser={currentUser}
+          hasPermission={hasPermission}
+      />
+    );
+  }
+
 
   return (
     <main className="login-page">
