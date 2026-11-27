@@ -14,6 +14,7 @@ import AdminMedicalRecords from './pages/AdminMedicalRecords';
 import AdminAppointments from './pages/AdminAppointments';
 import AdminInventory from './pages/AdminInventory';
 import AdminUsers from './pages/AdminUser';
+import AdminAnimalProfile from './pages/AdminAnimalProfile';
 
 function App() {
   const [isAdmin, setIsAdmin] = useState(false);
@@ -26,6 +27,7 @@ function App() {
   const [isRegistering, setIsRegistering] = useState(false);
   const [currentPage, setCurrentPage] = useState('login');
   const [selectedAnimal, setSelectedAnimal] = useState(null);
+  const [selectedAdminAnimal, setSelectedAdminAnimal] = useState(null);
   const [applications, setApplications] = useState([
     {
         id: 101,
@@ -413,7 +415,14 @@ function App() {
     return (
         <AdminAnimals
             animals={animals}
-            onNavigate={(page) => setCurrentPage(page)}
+            onNavigate={(page, data) => {
+              if (page === 'admin-animal-profile') {
+                setSelectedAdminAnimal(data);
+                setCurrentPage(page);
+              } else {
+                setCurrentPage(page);
+              }
+            }}
             onSaveAnimal={handleSaveAnimal}
             onArchiveAnimal={handleArchiveAnimal}
             onLogout={() => {
@@ -424,6 +433,36 @@ function App() {
               setCurrentPage('login');
             }}
         />
+    );
+  }
+
+  if (currentPage === 'admin-animal-profile') {
+    const animal = animals.find(
+      (item) => item.id === selectedAdminAnimal?.id
+    );
+
+    if (!animal) {
+      return <p>Animal not found.</p>;
+    }
+
+    return (
+      <AdminAnimalProfile
+          animal={animal}
+          medicalRecords={medicalRecords.filter(
+              (record) => Number(record.animalId) === animal.id
+          )}
+          appointments={appointments.filter(
+              (appointment) => Number(appointment.animalId) === animal.id
+          )}
+          applications={applications.filter(
+              (application) => Number(application.animalId) === animal.id
+          )}
+          onNavigate={(page) => setCurrentPage(page)}
+          onSaveAnimal={handleSaveAnimal}
+          onArchiveAnimal={handleArchiveAnimal}
+          onAddMedicalRecord={handleAddMedicalRecord}
+          onAddAppointment={handleAddAppointment}
+      />
     );
   }
 

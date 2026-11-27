@@ -352,6 +352,12 @@ function AdminAnimals({
 
                                         <div className="admin-animal-actions">
                                             <button
+                                                onClick={() => onNavigate('admin-animal-profile', animal)}
+                                            >
+                                                View Profile
+                                            </button>
+
+                                            <button
                                                 onClick={() => openEditForm(animal)}
                                             >
                                                 Edit
