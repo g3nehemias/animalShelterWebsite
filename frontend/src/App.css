@@ -163,6 +163,23 @@ body {
   color: #777;
 }
 
+.admin-logout {
+    margin-top: auto;
+    padding: 12px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background-color: transparent;
+    color: #EDE9DF;
+    cursor: pointer;
+    font-weight: 600;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.admin-logout:hover {
+    background-color: #244532;
+    color: #FFFFFF;
+}
+
 @media (max-width: 480px) {
   .login-card {
     padding: 30px 22px;
@@ -190,3 +207,4 @@ body {
 .login-card {
   margin: 20px 0;
 }
+

@@ -15,6 +15,7 @@ import AdminAppointments from './pages/AdminAppointments';
 import AdminInventory from './pages/AdminInventory';
 import AdminUsers from './pages/AdminUser';
 import AdminAnimalProfile from './pages/AdminAnimalProfile';
+import AdminStaffSchedule from './pages/AdminStaffSchedule';
 
 const ROLE_PERMISSIONS = {
   'Admin': [
@@ -265,6 +266,7 @@ function App() {
     }
   ]);
   const [adoptionHistory, setAdoptionHistory] = useState([]);
+  const [schedules, setSchedules] = useState([]);
 
   function hasPermission(permission) {
     if (!currentUser) return false;
@@ -336,6 +338,35 @@ function App() {
 
     setUsers((previousUsers) =>
       previousUsers.filter((user) => user.id !== userId)
+    );
+  }
+
+  function handleAddShift(shift) {
+    if (!hasPermission('staff-schedule')) return;
+
+    setSchedules((previousSchedules) => [
+      shift,
+      ...previousSchedules
+    ]);
+  }
+
+  function handleUpdateShift(shiftId, updatedShift) {
+    if (!hasPermission('staff-schedule')) return;
+
+    setSchedules((previousSchedules) =>
+      previousSchedules.map((shift) =>
+      shift.id === shiftId
+          ? { ...shift, ...updatedShift }
+          : shift
+      )
+    );
+  }
+
+  function handleDeleteShift(shiftId) {
+    if (!hasPermission('staff-schedule')) return;
+
+    setSchedules((previousSchedules) =>
+      previousSchedules.filter((shift) => shift.id !== shiftId)
     );
   }
 
@@ -714,6 +745,23 @@ function App() {
         />
     );
   }
+
+  if (currentPage === 'admin-staff-schedule') {
+    return (
+      <AdminStaffSchedule
+          users={users}
+          schedules={schedules}
+          onNavigate={(page) => setCurrentPage(page)}
+          onAddShift={handleAddShift}
+          onUpdateShift={handleUpdateShift}
+          onDeleteShift={handleDeleteShift}
+          onLogout={handleLogout}
+          currentUser={currentUser}
+          hasPermission={hasPermission}
+      />
+    );
+  }
+
 
   return (
     <main className="login-page">

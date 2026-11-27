@@ -98,7 +98,7 @@ function AdminDashboard({ onNavigate, onLogout, currentUser, hasPermission }) {
                     </span>
                 </header>
 
-                <section className="admin-status">
+                <section className="admin-stats">
                     <div className="admin-stat-card">
                         <h3>Total Animals</h3>
                         <p>48</p>

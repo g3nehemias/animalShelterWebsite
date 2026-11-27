@@ -134,7 +134,7 @@ function AdminApplications ({
                         </select>
                     </div>
 
-                    <div className="admin-applications-list">
+                    <div className="admin-application-list">
                         {filteredApplications.length === 0 ? (
                             <p>No Applications found</p>
                         ) : (
