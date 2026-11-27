@@ -9,7 +9,9 @@ function AdminAppointments({
     onAddAppointment,
     onUpdateAppointment,
     onDeleteAppointment,
-    onLogout
+    onLogout,
+    currentUser,
+    hasPermission
 }) {
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('All');
@@ -56,6 +58,8 @@ function AdminAppointments({
     function handleSubmit(event) {
         event.preventDefault();
 
+        if (!hasPermission('appointments')) return;
+
         if (
             !formData.animalId ||
             !formData.applicantName.trim() ||
@@ -88,48 +92,77 @@ function AdminAppointments({
         <div className="admin-page">
             <aside className="admin-sidebar">
                 <div className="admin-brand">
-                    <h2>Shelter Admin</h2>
+                    <h2>Animal Shelter</h2>
                     <p>Management System</p>
                 </div>
 
                 <nav className="admin-menu">
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-dashboard')}>
+                    <button
+                        className="admin-menu-item"
+                        onClick={() => onNavigate('admin-dashboard')}
+                    >
                         Dashboard
                     </button>
 
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-animals')}>
+                    <button
+                        className="admin-menu-item"
+                        onClick={() => onNavigate('admin-animals')}
+                    >
                         Animal Management
                     </button>
 
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-applications')}>
-                        Applications
-                    </button>
+                    {hasPermission('applications') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-applications')}
+                        >
+                            Applications
+                        </button>
+                    )}
 
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-medical-records')}>
-                        Medical Records
-                    </button>
+                    {hasPermission('medical-records') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-medical-records')}
+                        >
+                            Medical Records
+                        </button>
+                    )}
 
-                    <button className="admin-menu-item active">
-                        Appointments
-                    </button>
+                    {hasPermission('appointments') && (
+                        <button className="admin-menu-item active">
+                            Appointments
+                        </button>
+                    )}
 
-                    <button className="admin-menu-item" 
-                        onClick={() => onNavigate('admin-inventory')}
-                    >
-                        Inventory
-                    </button>
+                    {hasPermission('inventory') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-inventory')}
+                        >
+                            Inventory
+                        </button>
+                    )}
 
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-users')}
-                    >
-                        User Management
-                    </button>
+                    {hasPermission('staff-schedule') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-staff-schedule')}
+                        >
+                            Staff Schedule
+                        </button>
+                    )}
+
+                    {hasPermission('users') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-users')}
+                        >
+                            User Management
+                        </button>
+                    )}
                 </nav>
-
+                
                 <button className="admin-logout" onClick={onLogout}>
                     Log Out
                 </button>
@@ -139,18 +172,25 @@ function AdminAppointments({
                 <header className="admin-header">
                     <div>
                         <h1>Appointment Management</h1>
-                        <p>Schedule and manage shelter appointments.</p>
+                        <p>
+                            Welcome, {currentUser?.firstName || 'User'}.
+                            Schedule and manage shelter appointments.
+                        </p>
                     </div>
 
-                    <button
-                        className="appointment-add-button"
-                        onClick={() => setShowForm(!showForm)}
-                    >
-                        {showForm ? 'Cancel' : '+ Schedule Appointment'}
-                    </button>
+                    <span className="admin-role">{currentUser?.role}</span>
+
+                    {hasPermission('appointment') && (
+                        <button
+                            className="appointment-add-button"
+                            onClick={() => setShowForm(!showForm)}
+                        >
+                            {showForm ? 'Cancel' : '+ Schedule Appointment'}
+                        </button>
+                    )}
                 </header>
 
-                {showForm && (
+                {hasPermission('appointments') && showForm && (
                     <form className="appointment-form" onSubmit={handleSubmit}>
                         <h2>Schedule New Appointment</h2>
 
@@ -268,27 +308,29 @@ function AdminAppointments({
                                             </span>
                                         </div>
 
-                                        <div className="appointment-actions">
-                                            <select
-                                                value={appointment.status}
-                                                onChange={(event) =>
-                                                    onUpdateAppointment(
-                                                        appointment.id,
-                                                        event.target.value
-                                                    )
-                                                }
-                                            >
-                                                <option value="Scheduled">Scheduled</option>
-                                                <option value="Completed">Completed</option>
-                                                <option value="Cancelled">Cancelled</option>
-                                            </select>
+                                        {hasPermission('appointments') && (
+                                            <div className="appointment-actions">
+                                                <select
+                                                    value={appointment.status}
+                                                    onChange={(event) =>
+                                                        onUpdateAppointment(
+                                                            appointment.id,
+                                                            event.target.value
+                                                        )
+                                                    }
+                                                >
+                                                    <option value="Scheduled">Scheduled</option>
+                                                    <option value="Completed">Completed</option>
+                                                    <option value="Cancelled">Cancelled</option>
+                                                </select>
 
-                                            <button
-                                                onClick={() => onDeleteAppointment(appointment.id)}
-                                            >
-                                                Delete
-                                            </button>
-                                        </div>
+                                                <button
+                                                    onClick={() => onDeleteAppointment(appointment.id)}
+                                                >
+                                                    Delete
+                                                </button>
+                                            </div>
+                                        )}
                                     </div>
                                 );
                             })

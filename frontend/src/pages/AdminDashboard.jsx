@@ -1,11 +1,12 @@
-import './AdminDashboard.css'
 
-function AdminDashboard({ onNavigate, onLogout }) {
+import './AdminDashboard.css';
+
+function AdminDashboard({ onNavigate, onLogout, currentUser, hasPermission }) {
     return (
         <div className="admin-page">
             <aside className="admin-sidebar">
                 <div className="admin-brand">
-                    <h2>Shelter Admin</h2>
+                    <h2>Animal Shelter</h2>
                     <p>Management System</p>
                 </div>
 
@@ -14,41 +15,68 @@ function AdminDashboard({ onNavigate, onLogout }) {
                         Dashboard
                     </button>
 
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-animals')}
-                    >
-                        Animal Management
-                    </button>
+                    {hasPermission('animals') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-animals')}
+                        >
+                            Animal Management
+                        </button>
+                    )}
 
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-applications')}
-                    >
-                        Applications
-                    </button>
+                    {hasPermission('applications') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-applications')}
+                        >
+                            Applications
+                        </button>
+                    )}
 
-                    <button className="admin-menu-item" 
-                        onClick={() => onNavigate('admin-medical-records')}
-                    >
-                        Medical Records
-                    </button>
+                    {hasPermission('medical-records') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-medical-records')}
+                        >
+                            Medical Records
+                        </button>
+                    )}
 
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-appointments')}
-                    >
-                        Appointments
-                    </button>
-                    
-                    <button className="admin-menu-item" 
-                        onClick={() => onNavigate('admin-inventory')}
-                    >
-                        Inventory
-                    </button>
+                    {hasPermission('appointments') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-appointments')}
+                        >
+                            Appointments
+                        </button>
+                    )}
 
-                    <button className="admin-menu-item" 
-                        onClick={() => onNavigate('admin-users')}
-                    >
-                        User Management
-                    </button>
+                    {hasPermission('inventory') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-inventory')}
+                        >
+                            Inventory
+                        </button>
+                    )}
+
+                    {hasPermission('staff-schedule') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-staff-schedule')}
+                        >
+                            Staff Schedule
+                        </button>
+                    )}
+
+                    {hasPermission('users') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-users')}
+                        >
+                            User Management
+                        </button>
+                    )}
                 </nav>
 
                 <button className="admin-logout" onClick={onLogout}>
@@ -60,9 +88,14 @@ function AdminDashboard({ onNavigate, onLogout }) {
                 <header className="admin-header">
                     <div>
                         <h1>Dashboard</h1>
-                        <p>Welcome back, Administrator</p>
+                        <p>
+                            Welcome back, {currentUser?.firstName || 'User'}
+                        </p>
                     </div>
-                    <span className="admin-role">Administrator</span>
+
+                    <span className="admin-role">
+                        {currentUser?.role}
+                    </span>
                 </header>
 
                 <section className="admin-status">
@@ -73,13 +106,13 @@ function AdminDashboard({ onNavigate, onLogout }) {
                     </div>
 
                     <div className="admin-stat-card">
-                        <h3>Available Applications</h3>
+                        <h3>Available Animals</h3>
                         <p>32</p>
                         <span>Ready for adoption</span>
                     </div>
 
                     <div className="admin-stat-card">
-                        <h3>Pending Applciations</h3>
+                        <h3>Pending Applications</h3>
                         <p>8</p>
                         <span>Awaiting reviews</span>
                     </div>
@@ -95,17 +128,42 @@ function AdminDashboard({ onNavigate, onLogout }) {
                     <div className="admin-overview-card">
                         <h2>Quick Overview</h2>
                         <p>
-                            Use the navigation menu to manage shelter
-                            animals, adoption applications, medical
-                            records, appointments, inventory, and users.
+                            Use the navigation menu to access the shelter
+                            management features available to your role.
                         </p>
 
                         <ul>
-                            <li>Review pending adoption applications</li>
-                            <li>Keep animal profiles up to date</li>
-                            <li>Monitor upcoming medical care</li>
-                            <li>Manage adoption appointment</li>
-                            <li>Check shelter supply levels</li>
+                            {hasPermission('applications') && (
+                                <li>Review pending adoption applications</li>
+                            )}
+
+                            {hasPermission('animals') && (
+                                <li>Keep animal profiles up to date</li>
+                            )}
+
+                            {hasPermission('medical-records') && (
+                                <li>Review animal medical records</li>
+                            )}
+
+                            {hasPermission('edit-medical-records') && (
+                                <li>Add and update animal medical records</li>
+                            )}
+
+                            {hasPermission('appointments') && (
+                                <li>Manage shelter appointments</li>
+                            )}
+
+                            {hasPermission('inventory') && (
+                                <li>Manage shelter supply levels</li>
+                            )}
+
+                            {hasPermission('staff-schedule') && (
+                                <li>Manage staff schedules</li>
+                            )}
+
+                            {hasPermission('users') && (
+                                <li>Manage staff accounts and permissions</li>
+                            )}
                         </ul>
                     </div>
                 </section>

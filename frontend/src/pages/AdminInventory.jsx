@@ -8,7 +8,9 @@ function AdminInventory({
     onAddItem,
     onUpdateItem,
     onDeleteItem,
-    onLogout
+    onLogout,
+    currentUser,
+    hasPermission
 }) {
     const [search, setSearch] = useState('');
     const [categoryFilter, setCategoryFilter] = useState('All');
@@ -72,6 +74,8 @@ function AdminInventory({
     function handleSubmit(event) {
         event.preventDefault();
 
+        if (!hasPermission('inventory')) return;
+
         if (
             !formData.name.trim() ||
             formData.quantity === '' ||
@@ -110,7 +114,7 @@ function AdminInventory({
         <div className="admin-page">
             <aside className="admin-sidebar">
                 <div className="admin-brand">
-                    <h2>Shelter Admin</h2>
+                    <h2>Animal Shelter</h2>
                     <p>Management System</p>
                 </div>
 
@@ -129,36 +133,56 @@ function AdminInventory({
                         Animal Management
                     </button>
 
-                    <button
-                        className="admin-menu-item"
-                        onClick={() => onNavigate('admin-applications')}
-                    >
-                        Applications
-                    </button>
+                    {hasPermission('applications') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-applications')}
+                        >
+                            Applications
+                        </button>
+                    )}
 
-                    <button
-                        className="admin-menu-item"
-                        onClick={() => onNavigate('admin-medical-records')}
-                    >
-                        Medical Records
-                    </button>
+                    {hasPermission('medical-records') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-medical-records')}
+                        >
+                            Medical Records
+                        </button>
+                    )}
 
-                    <button
-                        className="admin-menu-item"
-                        onClick={() => onNavigate('admin-appointments')}
-                    >
-                        Appointments
-                    </button>
+                    {hasPermission('appointments') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-appointments')}
+                        >
+                            Appointments
+                        </button>
+                    )}
 
-                    <button className="admin-menu-item active">
-                        Inventory
-                    </button>
+                    {hasPermission('inventory') && (
+                        <button className="admin-menu-item active">
+                            Inventory
+                        </button>
+                    )}
 
-                    <button className="admin-menu-item"
-                        onClick={() => onNavigate('admin-users')}
-                    >
-                        User Management
-                    </button>
+                    {hasPermission('staff-schedule') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-staff-schedule')}
+                        >
+                            Staff Schedule
+                        </button>
+                    )}
+
+                    {hasPermission('users') && (
+                        <button
+                            className="admin-menu-item"
+                            onClick={() => onNavigate('admin-users')}
+                        >
+                            User Management
+                        </button>
+                    )}
                 </nav>
 
                 <button className="admin-logout" onClick={onLogout}>
@@ -170,15 +194,22 @@ function AdminInventory({
                 <header className="admin-header">
                     <div>
                         <h1>Inventory Management</h1>
-                        <p>Track and manage shelter supplies.</p>
+                        <p>
+                            Welcome, {currentUser?.firstName || 'User'}.
+                            Track and manage shelter supplies.
+                        </p>
                     </div>
 
-                    <button
-                        className="inventory-add-button"
-                        onClick={handleAddClick}
-                    >
-                        + Add Inventory Item
-                    </button>
+                    <span className="admin-role">{currentUser?.role}</span>
+
+                    {hasPermission('inventory') && (
+                        <button
+                            className="inventory-add-button"
+                            onClick={handleAddClick}
+                        >
+                            + Add Inventory Item
+                        </button>
+                    )}
                 </header>
 
                 <section className="inventory-stats">
@@ -200,7 +231,7 @@ function AdminInventory({
                     </div>
                 </section>
 
-                {showForm && (
+                {hasPermission('inventory') && showForm && (
                     <form
                         className="inventory-form"
                         onSubmit={handleSubmit}
@@ -352,19 +383,21 @@ function AdminInventory({
                                             </span>
                                         </div>
 
-                                        <div className="inventory-actions">
-                                            <button
-                                                onClick={() => handleEditClick(item)}
-                                            >
-                                                Edit
-                                            </button>
+                                        {hasPermission('inventory') && (
+                                            <div className="inventory-actions">
+                                                <button
+                                                    onClick={() => handleEditClick(item)}
+                                                >
+                                                    Edit
+                                                </button>
 
-                                            <button
-                                                onClick={() => onDeleteItem(item.id)}
-                                            >
-                                                Delete
-                                            </button>
-                                        </div>
+                                                <button
+                                                    onClick={() => onDeleteItem(item.id)}
+                                                >
+                                                    Delete
+                                                </button>
+                                            </div>
+                                        )}
                                     </div>
                                 );
                             })
