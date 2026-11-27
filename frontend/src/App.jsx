@@ -192,6 +192,7 @@ function App() {
         status: 'Active'
     }
   ]);
+  const [adoptionHistory, setAdoptionHistory] = useState([]);
 
   function handleLogin(event) {
     event.preventDefault();
@@ -321,6 +322,13 @@ function App() {
         )
     );
   } 
+
+  function handleAddAdoptionRecord(record) {
+    setAdoptionHistory((previousRecords) => [
+        record,
+        ...previousRecords
+    ]);
+}
 
   if (currentPage === 'home') {
     return (
@@ -457,6 +465,10 @@ function App() {
           applications={applications.filter(
               (application) => Number(application.animalId) === animal.id
           )}
+          adoptionHistory={adoptionHistory.filter(
+            (record) => Number(record.animalId) === animal.id
+          )}
+          onAddAdoptionRecord={handleAddAdoptionRecord}
           onNavigate={(page) => setCurrentPage(page)}
           onSaveAnimal={handleSaveAnimal}
           onArchiveAnimal={handleArchiveAnimal}

@@ -7,11 +7,13 @@ function AdminAnimalProfile({
     medicalRecords,
     appointments,
     applications,
+    adoptionHistory,
     onNavigate,
     onSaveAnimal,
     onArchiveAnimal,
     onAddMedicalRecord,
-    onAddAppointment
+    onAddAppointment,
+    onAddAdoptionRecord
 }) {
     const [activeTab, setActiveTab] = useState('Overview');
     const [showEditForm, setShowEditForm] = useState(false);
@@ -44,6 +46,15 @@ function AdminAnimalProfile({
         time: '',
         notes: '',
         status: 'Scheduled'
+    });
+
+    const [showAdoptionForm, setShowAdoptionForm] = useState(false);
+
+    const [adoptionForm, setAdoptionForm] = useState({
+        adopterName: '',
+        adoptionDate: '',
+        applicationId: '',
+        notes: ''
     });
 
     function handleAnimalChange(event) {
@@ -123,6 +134,41 @@ function AdminAnimalProfile({
         });
 
         setShowAppointmentForm(false);
+    }
+    
+    function handleAdoptionChange(event) {
+    const { name, value } = event.target;
+
+    setAdoptionForm((previous) => ({
+        ...previous,
+        [name]: value
+    }));
+}
+
+    function handleAdoptionSubmit(event) {
+        event.preventDefault();
+
+        onAddAdoptionRecord({
+            ...adoptionForm,
+            id: Date.now(),
+            animalId: animal.id,
+            applicationId: adoptionForm.applicationId || null
+        });
+
+        // Update the animal's adoption status.
+        onSaveAnimal({
+            ...animal,
+            status: 'Adopted'
+        });
+
+        setAdoptionForm({
+            adopterName: '',
+            adoptionDate: '',
+            applicationId: '',
+            notes: ''
+        });
+
+        setShowAdoptionForm(false);
     }
 
     function handleArchive() {
@@ -578,13 +624,119 @@ function AdminAnimalProfile({
 
             {activeTab === 'Adoption History' && (
                 <section className="profile-content-card">
-                    <h2>Adoption History</h2>
-                    <p>Completed adoption information for {animal.name}.</p>
+                    <div className="profile-section-heading">
+                        <div>
+                            <h2>Adoption History</h2>
+                            <p>Completed adoptions for {animal.name}.</p>
+                        </div>
 
-                    <p className="profile-empty-state">
-                        No finalized adoption history is currently recorded for this animal.
-                        An accepted application alone does not confirm that an adoption has been completed.
-                    </p>
+                        <button
+                            onClick={() => setShowAdoptionForm(!showAdoptionForm)}
+                        >
+                            {showAdoptionForm ? 'Cancel' : '+ Record Adoption'}
+                        </button>
+                    </div>
+
+                    {showAdoptionForm && (
+                        <form
+                            className="profile-entry-form"
+                            onSubmit={handleAdoptionSubmit}
+                        >
+                            <div className="profile-form-grid">
+                                <div>
+                                    <label>Adopter Name</label>
+                                    <input
+                                        name="adopterName"
+                                        value={adoptionForm.adopterName}
+                                        onChange={handleAdoptionChange}
+                                        required
+                                    />
+                                </div>
+
+                                <div>
+                                    <label>Adoption Date</label>
+                                    <input
+                                        type="date"
+                                        name="adoptionDate"
+                                        value={adoptionForm.adoptionDate}
+                                        onChange={handleAdoptionChange}
+                                        required
+                                    />
+                                </div>
+
+                                <div>
+                                    <label>Related Application</label>
+                                    <select
+                                        name="applicationId"
+                                        value={adoptionForm.applicationId}
+                                        onChange={handleAdoptionChange}
+                                    >
+                                        <option value="">No linked application</option>
+
+                                        {applications.map((application) => (
+                                            <option
+                                                key={application.id}
+                                                value={application.id}
+                                            >
+                                                Application #{application.id}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div className="profile-full-width">
+                                    <label>Additional Notes</label>
+                                    <textarea
+                                        name="notes"
+                                        value={adoptionForm.notes}
+                                        onChange={handleAdoptionChange}
+                                        placeholder="Optional adoption details..."
+                                    />
+                                </div>
+                            </div>
+
+                            <button type="submit">
+                                Save Adoption Record
+                            </button>
+                        </form>
+                    )}
+
+                    {adoptionHistory.length === 0 ? (
+                        <p className="profile-empty-state">
+                            No finalized adoption history is currently recorded
+                            for this animal.
+                        </p>
+                    ) : (
+                        <div className="profile-record-list">
+                            {adoptionHistory.map((record) => (
+                                <article className="profile-record" key={record.id}>
+                                    <div>
+                                        <h3>{record.adopterName}</h3>
+                                        <span>
+                                            Adopted on {record.adoptionDate}
+                                        </span>
+                                    </div>
+
+                                    {record.applicationId && (
+                                        <p>
+                                            <strong>Application:</strong>{' '}
+                                            #{record.applicationId}
+                                        </p>
+                                    )}
+
+                                    {record.notes && (
+                                        <p>
+                                            <strong>Notes:</strong> {record.notes}
+                                        </p>
+                                    )}
+
+                                    <p>
+                                        <strong>Status:</strong> Completed Adoption
+                                    </p>
+                                </article>
+                            ))}
+                        </div>
+                    )}
                 </section>
             )}
         </div>
