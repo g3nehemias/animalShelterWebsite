@@ -1,0 +1,299 @@
+generator client {
+  provider        = "prisma-client"
+  output          = "../generated/prisma"
+  moduleFormat    = "esm"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Section 6.1. The split name, address, and account status are approved extensions.
+model User {
+  id            Int     @id @default(autoincrement()) @map("user_id")
+  fullName      String  @default(dbgenerated()) @map("full_name") @db.VarChar(100)
+  firstName     String  @map("first_name")
+  lastName      String  @map("last_name")
+  email         String  @unique @db.VarChar(255)
+  phone         String? @db.VarChar(20)
+  passwordHash  String  @map("password_hash") @db.VarChar(255)
+  role          String  @db.VarChar(30)
+  address       String?
+  city          String?
+  state         String?
+  zipCode       String? @map("zip_code")
+  accountStatus String  @map("account_status") @db.VarChar(30)
+
+  staff               Staff?
+  applications        AdoptionApplication[]
+  auditLogs           AuditLog[]
+  sessions            Session[]
+  passwordResetTokens PasswordResetToken[]
+
+  @@map("users")
+}
+
+// Section 6.1. The unique FK implements the ERD's 1:0..1 relationship.
+model Staff {
+  id               Int     @id @default(autoincrement()) @map("staff_id")
+  userId           Int     @unique @map("user_id")
+  position         String  @db.VarChar(100)
+  employmentStatus String  @map("employment_status") @db.VarChar(30)
+  isVeterinarian   Boolean @default(false) @map("is_veterinarian")
+
+  user                 User                  @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  medicalRecords       MedicalRecord[]
+  medicalAppointments  MedicalAppointment[]
+  reviewedApplications AdoptionApplication[]
+  adoptionAppointments AdoptionAppointment[]
+  careRecords          AnimalCareRecord[]
+  weightRecords        AnimalWeightRecord[]
+  schedules            StaffSchedule[]
+
+  @@map("staff")
+}
+
+// Section 6.2. Age is in months. Photo and archive metadata are approved extensions.
+model Animal {
+  id             Int       @id @default(autoincrement()) @map("animal_id")
+  name           String    @db.VarChar(100)
+  species        String    @db.VarChar(50)
+  breed          String?   @db.VarChar(100)
+  age            Int
+  gender         String    @db.VarChar(20)
+  admissionDate  DateTime  @map("admission_date") @db.Date
+  adoptionStatus String    @map("adoption_status") @db.VarChar(30)
+  photoUrl       String?   @map("photo_url")
+  archivedAt     DateTime? @map("archived_at") @db.Timestamptz(3)
+  archiveReason  String?   @map("archive_reason")
+
+  applications         AdoptionApplication[]
+  medicalRecords       MedicalRecord[]
+  medicalAppointments  MedicalAppointment[]
+  adoptionAppointments AdoptionAppointment[]
+  careRecords          AnimalCareRecord[]
+  weightRecords        AnimalWeightRecord[]
+
+  @@map("animals")
+}
+
+// Section 6.2. Applicant data is a submission snapshot. Approval and completion are separate.
+model AdoptionApplication {
+  id                    Int      @id @default(autoincrement()) @map("application_id")
+  userId                Int      @map("user_id")
+  animalId              Int      @map("animal_id")
+  applicationDate       DateTime @map("application_date") @db.Date
+  // The initial migration's SQL CHECK defines the allowed application statuses.
+  applicationStatus     String   @map("application_status") @db.VarChar(30)
+  additionalInformation String?  @map("additional_information")
+
+  applicantFirstName String  @map("applicant_first_name")
+  applicantLastName  String  @map("applicant_last_name")
+  applicantEmail     String  @map("applicant_email") @db.VarChar(255)
+  applicantPhone     String  @map("applicant_phone") @db.VarChar(20)
+  applicantAddress   String  @map("applicant_address")
+  applicantCity      String  @map("applicant_city")
+  applicantState     String  @map("applicant_state")
+  applicantZipCode   String  @map("applicant_zip_code")
+  housingType        String  @map("housing_type")
+  ownOrRent          String  @map("own_or_rent")
+  hasPets            Boolean @map("has_pets")
+  petExperience      String  @map("pet_experience")
+  reason             String
+  consentConfirmed   Boolean @map("consent_confirmed")
+
+  consentConfirmedAt     DateTime? @map("consent_confirmed_at") @db.Timestamptz(3)
+  rejectionReason        String?   @map("rejection_reason")
+  reviewedAt             DateTime? @map("reviewed_at") @db.Timestamptz(3)
+  reviewedByStaffId      Int?      @map("reviewed_by_staff_id")
+  approvedAt             DateTime? @map("approved_at") @db.Timestamptz(3)
+  adoptionCompletionDate DateTime? @map("adoption_completion_date") @db.Date
+
+  user         User                  @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  animal       Animal                @relation(fields: [animalId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  reviewer     Staff?                @relation(fields: [reviewedByStaffId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  appointments AdoptionAppointment[]
+
+  // Supplies the composite FK target that keeps appointment and application animals equal.
+  @@unique([id, animalId])
+  @@unique([animalId], map: "adoption_applications_one_reserved_per_animal", where: { applicationStatus: "Reserved" })
+  @@index([userId])
+  @@index([animalId])
+  @@index([reviewedByStaffId])
+  @@map("adoption_applications")
+}
+
+// Section 6.3. Treatment and follow-up fields are approved extensions.
+model MedicalRecord {
+  id                 Int       @id @default(autoincrement()) @map("medical_record_id")
+  animalId           Int       @map("animal_id")
+  veterinarianId     Int       @map("veterinarian_id")
+  examinationDate    DateTime  @map("examination_date") @db.Date
+  diagnosis          String?
+  vaccinationDetails String?   @map("vaccination_details")
+  medicationDetails  String?   @map("medication_details")
+  recordType         String    @map("record_type") @db.VarChar(30)
+  treatmentDetails   String?   @map("treatment_details")
+  notes              String?
+  nextDueDate        DateTime? @map("next_due_date") @db.Date
+
+  animal       Animal @relation(fields: [animalId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  veterinarian Staff  @relation(fields: [veterinarianId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([animalId])
+  @@index([veterinarianId])
+  @@map("medical_records")
+}
+
+// Section 6.3. Veterinary appointments remain separate from adoption appointments.
+model MedicalAppointment {
+  id                 Int      @id @default(autoincrement()) @map("appointment_id")
+  animalId           Int      @map("animal_id")
+  veterinarianId     Int      @map("veterinarian_id")
+  appointmentDate    DateTime @map("appointment_date") @db.Timestamptz(3)
+  appointmentStatus  String   @map("appointment_status") @db.VarChar(30)
+  appointmentReason  String   @map("appointment_reason")
+  appointmentOutcome String?  @map("appointment_outcome")
+
+  animal       Animal @relation(fields: [animalId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  veterinarian Staff  @relation(fields: [veterinarianId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([animalId])
+  @@index([veterinarianId])
+  @@map("medical_appointments")
+}
+
+// Approved domain extension.
+model AdoptionAppointment {
+  id                Int       @id @default(autoincrement()) @map("appointment_id")
+  applicationId     Int       @map("application_id")
+  animalId          Int       @map("animal_id")
+  staffId           Int?      @map("staff_id")
+  appointmentType   String    @map("appointment_type") @db.VarChar(30)
+  appointmentDate   DateTime? @map("appointment_date") @db.Timestamptz(3)
+  appointmentStatus String    @map("appointment_status") @db.VarChar(30)
+  notes             String?
+  outcome           String?
+
+  animal      Animal              @relation(fields: [animalId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  application AdoptionApplication @relation(fields: [applicationId, animalId], references: [id, animalId], onDelete: Restrict, onUpdate: Restrict)
+  staff       Staff?              @relation(fields: [staffId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([applicationId, animalId])
+  @@index([animalId])
+  @@index([staffId])
+  @@map("adoption_appointments")
+}
+
+// Section 6.4. Dated entries are historical, including multiple entries on the same day.
+model AnimalCareRecord {
+  id                   Int      @id @default(autoincrement()) @map("care_record_id")
+  animalId             Int      @map("animal_id")
+  staffId              Int      @map("staff_id")
+  recordDate           DateTime @map("record_date") @db.Date
+  behavioralAssessment String?  @map("behavioral_assessment")
+  feedingInformation   String?  @map("feeding_information")
+  dietaryRestrictions  String?  @map("dietary_restrictions")
+  followupCare         String?  @map("followup_care")
+
+  animal Animal @relation(fields: [animalId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  staff  Staff  @relation(fields: [staffId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([animalId, recordDate])
+  @@index([staffId])
+  @@map("animal_care_records")
+}
+
+// Section 6.4. Weight values are stored in pounds.
+model AnimalWeightRecord {
+  id              Int      @id @default(autoincrement()) @map("weight_record_id")
+  animalId        Int      @map("animal_id")
+  staffId         Int      @map("staff_id")
+  measurementDate DateTime @map("measurement_date") @db.Date
+  weightValue     Decimal  @map("weight_value") @db.Decimal(6, 2)
+
+  animal Animal @relation(fields: [animalId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  staff  Staff  @relation(fields: [staffId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([animalId, measurementDate])
+  @@index([staffId])
+  @@map("animal_weight_records")
+}
+
+// Section 6.5. Each row can represent a separate inventory batch.
+model Inventory {
+  id              Int       @id @default(autoincrement()) @map("inventory_id")
+  itemName        String    @map("item_name") @db.VarChar(100)
+  itemDescription String?   @map("item_description")
+  quantity        Int
+  lastUpdated     DateTime  @default(now()) @updatedAt @map("last_updated") @db.Timestamptz(3)
+  category        String
+  unit            String
+  minimumStock    Int       @map("minimum_stock")
+  supplier        String?
+  expirationDate  DateTime? @map("expiration_date") @db.Date
+
+  @@map("inventory")
+}
+
+// Section 6.5. Earlier end times represent an end on the following date.
+model StaffSchedule {
+  id                       Int      @id @default(autoincrement()) @map("schedule_id")
+  staffId                  Int      @map("staff_id")
+  shiftDate                DateTime @map("shift_date") @db.Date
+  startTime                DateTime @map("start_time") @db.Time(0)
+  endTime                  DateTime @map("end_time") @db.Time(0)
+  assignedResponsibilities String?  @map("assigned_responsibilities")
+
+  staff Staff @relation(fields: [staffId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([staffId, shiftDate])
+  @@map("staff_schedules")
+}
+
+// Approved domain extension. Writers must apply a field allowlist to change details.
+model AuditLog {
+  id            Int      @id @default(autoincrement()) @map("audit_id")
+  userId        Int?     @map("user_id")
+  action        String
+  entityType    String   @map("entity_type")
+  entityId      Int      @map("entity_id")
+  changeDetails Json     @map("change_details")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([entityType, entityId, createdAt])
+  @@index([userId])
+  @@map("audit_logs")
+}
+
+// Operational storage for a future persistent session store. Persist a digest of the opaque ID.
+model Session {
+  idHash         String   @id @map("session_id_hash") @db.VarChar(64)
+  userId         Int?     @map("user_id")
+  data           Json
+  lastActivityAt DateTime @map("last_activity_at") @db.Timestamptz(3)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([lastActivityAt])
+  @@index([userId])
+  @@map("sessions")
+}
+
+// Operational storage for future single-use password recovery. Persist only a token digest.
+model PasswordResetToken {
+  tokenHash String    @id @map("token_hash") @db.VarChar(64)
+  userId    Int       @map("user_id")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime  @default(dbgenerated("(CURRENT_TIMESTAMP + '00:30:00'::interval)")) @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
+}
