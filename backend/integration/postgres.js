@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { createApp } from '../src/app.js';
+import { createDatabase } from '../src/database.js';
+import { startHttpServer } from '../src/http-server.js';
 import { assertReservationConflict, IntegrationDatabase, rejects } from './database.js';
 import { expectedPrimaryKeys, expectedSrsColumns, srsForeignKeys } from './srs.js';
 
@@ -64,6 +67,25 @@ before(async () => {
   `);
 });
 after(() => db.cleanUp());
+
+test('runtime Prisma client connects to the isolated database and serves readiness', async () => {
+  const configuration = db.runtimeConfiguration;
+  const database = createDatabase(configuration);
+  const app = createApp({ checkDatabase: database.check });
+  const runtime = await startHttpServer({ app, database, host: '127.0.0.1', port: 0 });
+  try {
+    const { port } = runtime.server.address();
+    const response = await fetch(`http://127.0.0.1:${port}/api/v1/ready`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { success: true, data: { status: 'ready' } });
+
+    const [target] = await database.client.$queryRaw`SELECT current_database() AS name, current_schema() AS schema`;
+    assert.deepEqual(target, { name: configuration.target.database, schema: 'public' });
+    assert.equal(await database.client.animal.count(), 2);
+  } finally {
+    await runtime.close();
+  }
+});
 
 test('01 all 15 expected public tables exist', async () => {
   const rows = await db.query(`

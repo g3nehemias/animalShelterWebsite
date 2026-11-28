@@ -97,6 +97,7 @@ export class IntegrationDatabase {
   #container;
   #database;
   #user;
+  #runtimeConfiguration;
   #created = false;
 
   #psqlArgs(database) {
@@ -158,6 +159,16 @@ export class IntegrationDatabase {
       [prisma, 'migrate', 'deploy', '--config', 'integration/prisma.config.mjs'], undefined, options), 'Isolated Prisma migration');
     assert.equal(await this.query('SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;'),
       '20261123000000_init');
+    url.pathname = `/${this.#database}`;
+    this.#runtimeConfiguration = {
+      url: url.href,
+      target: { host: '127.0.0.1', port, database: this.#database, schema: 'public' }
+    };
+  }
+
+  get runtimeConfiguration() {
+    assert.ok(this.#created && this.#runtimeConfiguration, 'An isolated database must be fully verified first.');
+    return this.#runtimeConfiguration;
   }
 
   async cleanUp() {

@@ -53,12 +53,15 @@ export function resolveDatabaseConfig(fileEnv, inheritedEnv) {
   return { url: url.href, target: { host: url.hostname, port: Number(port), database, schema: 'public' } };
 }
 
-export function loadDatabaseConfig() {
-  let fileEnv;
+export function readBackendEnv() {
   try {
-    fileEnv = parse(readFileSync(envFile));
+    return parse(readFileSync(envFile));
   } catch (error) {
     if (error.code !== 'ENOENT') throw new Error('Could not read backend/.env.');
+    return undefined;
   }
-  return resolveDatabaseConfig(fileEnv, process.env);
+}
+
+export function loadDatabaseConfig() {
+  return resolveDatabaseConfig(readBackendEnv(), process.env);
 }
