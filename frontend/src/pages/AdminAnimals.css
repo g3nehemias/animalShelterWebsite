@@ -260,3 +260,15 @@
         gap: 10px;
     }
 }
+.animal-edit-fields {
+    border: 0;
+    padding: 0;
+    min-width: 0;
+}
+
+.animal-archive-confirmation {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}

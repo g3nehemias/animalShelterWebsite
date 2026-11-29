@@ -160,7 +160,7 @@ export class IntegrationDatabase {
     assert.deepEqual((await this.query(`
       SELECT migration_name FROM "_prisma_migrations"
         WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name;
-    `)).split(/\r?\n/), ['20261123000000_init', '20261128000000_authentication']);
+    `)).split(/\r?\n/), ['20261123000000_init', '20261128000000_authentication', '20261129000000_animal_catalog']);
     url.pathname = `/${this.#database}`;
     this.#runtimeConfiguration = {
       url: url.href,

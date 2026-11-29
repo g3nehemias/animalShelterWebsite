@@ -32,6 +32,7 @@ model User {
   auditLogs           AuditLog[]
   sessions            Session[]
   passwordResetTokens PasswordResetToken[]
+  favoriteAnimals     FavoriteAnimal[]
 
   @@map("users")
 }
@@ -67,6 +68,11 @@ model Animal {
   admissionDate  DateTime  @map("admission_date") @db.Date
   adoptionStatus String    @map("adoption_status") @db.VarChar(30)
   photoUrl       String?   @map("photo_url")
+  size           String?   @db.VarChar(10)
+  description    String?
+  color          String?   @db.VarChar(80)
+  location       String?   @db.VarChar(100)
+  intakeWeightLb Decimal?  @map("intake_weight_lb") @db.Decimal(6, 2)
   archivedAt     DateTime? @map("archived_at") @db.Timestamptz(3)
   archiveReason  String?   @map("archive_reason")
 
@@ -76,8 +82,23 @@ model Animal {
   adoptionAppointments AdoptionAppointment[]
   careRecords          AnimalCareRecord[]
   weightRecords        AnimalWeightRecord[]
+  favorites            FavoriteAnimal[]
 
+  @@index([archivedAt, adoptionStatus, id], map: "animals_catalog_status_idx")
   @@map("animals")
+}
+
+model FavoriteAnimal {
+  userId    Int      @map("user_id")
+  animalId  Int      @map("animal_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  animal Animal @relation(fields: [animalId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([userId, animalId])
+  @@index([animalId])
+  @@map("favorite_animals")
 }
 
 // Section 6.2. Applicant data is a submission snapshot. Approval and completion are separate.

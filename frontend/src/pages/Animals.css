@@ -181,3 +181,14 @@
         width: 100%
     }
 }
+.animal-pagination {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: center;
+    margin-top: 20px;
+}
+
+.animals-filters {
+    flex-wrap: wrap;
+}

@@ -106,3 +106,32 @@ Shelter operations, scheduling, volunteer management, and adopter resource grant
 - `users.js` owns profile updates, Administrator provisioning and internal management. Admin-group writes and initial provisioning serialize on one transaction advisory lock. Writes affecting role, account status, employment status, or veterinarian eligibility revoke affected sessions. The transaction rejects removal of the last usable Administrator.
 - `tokens.js` issues digest-only purpose-scoped links. Resend replaces the unused token of that purpose. A transaction locks the account, consumes the correct unexpired token, changes account state, revokes sessions, and writes the audit event. `account-mail.js` handles rendering and delivery.
 - `audit.js` admits known events, fields, and enum or boolean values. Account changes and their audit records commit together. `20261128000000_authentication` keeps the existing table layout, adds lockout history and session creation time, scopes account tokens by purpose, and enforces normalized emails and linked Staff rows.
+# Animal catalog API
+
+These routes use the same `/api/v1` prefix, response envelope, validation middleware, cookie sessions, and CSRF header as the account API. Browser writes include cookies, an approved `Origin`, and `X-CSRF-Token`. Catalog responses use `Cache-Control: no-store`.
+
+| Method and path | Access and inputs | Success data |
+| --- | --- | --- |
+| `GET /animals` | Public. Optional catalog query below. | `200 {items,total,page,limit}` |
+| `GET /animals/:animalId` | Public. Positive integer ID for an unarchived, visible animal. | `200 {animal}` |
+| `GET /staff/animals` | Staff, Manager, Administrator. Catalog query, plus optional `archived=true` or `archived=false`. Omitting `archived` includes both. | `200 {items,total,page,limit}` |
+| `GET /staff/animals/:animalId` | Staff, Manager, Administrator. Includes archived animals. | `200 {animal}` |
+| `POST /staff/animals` | Staff, Manager, Administrator. Animal fields below. | `201 {animal}` |
+| `PATCH /staff/animals/:animalId` | Staff, Manager, Administrator. Nonempty subset of animal fields. | `200 {animal}` |
+| `POST /staff/animals/:animalId/archive` | Staff, Manager, Administrator. `{reason}` (1–500 characters). | `200 {animal}` |
+| `POST /staff/animals/:animalId/restore` | Staff, Manager, Administrator. Empty body. | `200 {animal}` |
+| `GET /staff/dashboard/animals` | Staff, Manager, Administrator. | `200 {total,available,adopted}` |
+| `GET /me/favorites` | Signed in with `favorites:self`. Optional `page` and `limit`. | `200 {items:[{animal,createdAt}],total,page,limit}` |
+| `GET /me/favorites/:animalId` | Signed in with `favorites:self`. | `200 {animalId,saved}` |
+| `PUT /me/favorites/:animalId` | Signed in with `favorites:self`. Empty body. Animal must be publicly visible. | `200 {animalId,saved:true}` |
+| `DELETE /me/favorites/:animalId` | Signed in with `favorites:self`. Empty body. | `200 {animalId,saved:false}` |
+
+List results are ordered by animal ID. `page` defaults to 1 and accepts 1–10,000. `limit` defaults to 24 and accepts 1–100. `q` (up to 100 characters) searches name, species, and breed by case-insensitive substring. `species`, `breed`, and `location` match full values case-insensitively. `gender`, `size`, `status`, `minAge`, and `maxAge` combine with these filters. Age bounds are inclusive whole months. Public `status` defaults to `Available` and also accepts `Reserved` and `Adopted`. Staff filters also accept `Fostered` and `Unavailable`. Archived animals are excluded from public lists, profiles, and saved-animal lists.
+
+Creation requires `name` (up to 100 characters), `species` (50), `age` (nonnegative integer months), `gender` (`Male`, `Female`, `Unknown`), and `admissionDate` (`YYYY-MM-DD`). Optional nullable fields are `breed` (100), `size` (`Small`, `Medium`, `Large`), `description` (2,000), `color` (80), `location` (100, public-facing text), `intakeWeightLb` (0.01–9,999.99, at most two decimal places), and `photoUrl` (absolute HTTP(S), up to 2,048 characters, without embedded credentials). Dates in responses use ISO timestamps. Prisma serializes intake weight as a decimal string.
+
+Public projections include `id`, `name`, `species`, `breed`, `age`, `gender`, `size`, `description`, `color`, `location`, `photoUrl`, and `adoptionStatus`. Staff projections also include `admissionDate`, `intakeWeightLb`, `archivedAt`, and `archiveReason`. Uploads and image hosting are outside this phase.
+
+New animals begin `Available`. `Reserved` represents an approved reservation. `Adopted` represents a completed adoption, and `Pending` is an application status. Profile writes cannot change animal status or archive metadata. Archiving a reserved animal or an animal with a `Reserved` application returns `409 ANIMAL_RESERVED`. Archive and restore use the same animal row lock required by the future adoption workflow, preserve adoption status, and write allowlisted audit events in the transaction. Repeated archive and restore requests preserve the first successful result. Dashboard `total` counts unarchived animals, `available` counts unarchived `Available` animals, and `adopted` includes archived historical adoptions.
+
+Favorites always use the signed-in user's ID. Staff roles inherit `favorites:self` under the existing permission matrix. The React Favorites interface is shown to Adopters. Saving and removing are idempotent. An archived or restricted animal drops out of the saved list. Its preference remains stored and becomes visible again if the animal returns to the public catalog.

@@ -6,6 +6,7 @@ import { resolveRuntimeConfig } from './runtime-config.js';
 import { resolveAccountConfig } from './modules/account-config.js';
 import { createAccountMailer } from './modules/account-mail.js';
 import { createAccountRoutes } from './modules/account-routes.js';
+import { createAnimalRoutes } from './modules/animals.js';
 import { pruneExpired } from './modules/sessions.js';
 import { minute } from './modules/tokens.js';
 
@@ -27,9 +28,10 @@ async function main() {
   }
 
   const database = databaseConfig && createDatabase(databaseConfig);
-  const routes = database && createAccountRoutes({
-    db: database.client, config: accountConfig, mailer: createAccountMailer(accountConfig, console)
-  });
+  const routes = database && [
+    createAccountRoutes({ db: database.client, config: accountConfig, mailer: createAccountMailer(accountConfig, console) }),
+    createAnimalRoutes({ db: database.client, config: accountConfig })
+  ];
   const app = createApp({ allowedOrigins: config.allowedOrigins, checkDatabase: database?.check, routes });
   const runtime = await startHttpServer({ app, host: config.host, port: config.port, database });
   const cleanup = database && setInterval(() => {

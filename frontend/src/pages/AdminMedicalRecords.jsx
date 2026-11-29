@@ -1,7 +1,7 @@
 import { useState } from 'react';
+import { useAnimalReferences } from '../animalData.js';
 import './AdminMedicalRecords.css';
 function AdminMedicalRecords({
-    animals,
     medicalRecords,
     onNavigate,
     onAddRecord,
@@ -13,6 +13,7 @@ function AdminMedicalRecords({
     const [typeFilter, setTypeFilter] = useState('All');
     const [showForm, setShowForm] = useState(false);
     const canEditMedicalRecords = hasPermission('edit-medical-records');
+    const { activeAnimals, animalName, canSelectAnimal, loading, error, reload } = useAnimalReferences();
 
     const [formData, setFormData] = useState({
         animalId: '',
@@ -23,17 +24,9 @@ function AdminMedicalRecords({
         notes: ''
     });
 
-    const activeAnimals = animals.filter((animal) => !animal.archived);
-
     const filteredRecords = medicalRecords.filter((record) => {
-        const animal = animals.find(
-            (item) => item.id === Number(record.animalId)
-        );
-
-        const animalName = animal ? animal.name : '';
-
         const matchesSearch =
-            animalName.toLowerCase().includes(search.toLowerCase()) ||
+            animalName(record.animalId).toLowerCase().includes(search.toLowerCase()) ||
             record.treatment.toLowerCase().includes(search.toLowerCase());
 
         const matchesType =
@@ -56,7 +49,7 @@ function AdminMedicalRecords({
 
         if (!canEditMedicalRecords) return;
 
-        if (!formData.animalId || !formData.date || !formData.treatment) {
+        if (!canSelectAnimal(formData.animalId) || !formData.date || !formData.treatment) {
             return;
         }
 
@@ -180,15 +173,20 @@ function AdminMedicalRecords({
                     )}
                 </header>
 
+                {loading && <p role="status">Loading animal references…</p>}
+                {error && <p role="alert">{error} <button type="button" onClick={reload}>Retry</button></p>}
+
                 {canEditMedicalRecords && showForm && (
                     <form className="medical-form" onSubmit={handleSubmit}>
                         <h2>Add Medical Record</h2>
 
-                        <label>Animal</label>
+                        <label htmlFor="medical-record-animal">Animal</label>
                         <select
+                            id="medical-record-animal"
                             name="animalId"
                             value={formData.animalId}
                             onChange={handleInputChange}
+                            disabled={loading || Boolean(error)}
                             required
                         >
                             <option value="">Select an animal</option>
@@ -249,7 +247,7 @@ function AdminMedicalRecords({
                             placeholder="Enter additional medical details..."
                         />
 
-                        <button type="submit">Save Medical Record</button>
+                        <button type="submit" disabled={!canSelectAnimal(formData.animalId)}>Save Medical Record</button>
                     </form>
                 )}
 
@@ -281,15 +279,10 @@ function AdminMedicalRecords({
                                 No medical records found
                             </p>
                         ) : (
-                            filteredRecords.map((record) => {
-                                const animal = animals.find(
-                                    (item) => item.id === Number(record.animalId)
-                                );
-
-                                return (
+                            filteredRecords.map((record) => (
                                     <div className="medical-record-card" key={record.id}>
                                         <div>
-                                            <h3>{animal ? animal.name : 'Unknown Animal'}</h3>
+                                            <h3>{animalName(record.animalId)}</h3>
                                             <span className="medical-record-type">
                                                 {record.type}
                                             </span>
@@ -299,8 +292,7 @@ function AdminMedicalRecords({
                                             <p><strong>Notes:</strong> {record.notes || 'None'}</p>
                                         </div>
                                     </div>
-                                );
-                            })
+                            ))
                         )}
                     </div>
                 </section>

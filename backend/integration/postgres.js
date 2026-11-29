@@ -7,6 +7,7 @@ import { startHttpServer } from '../src/http-server.js';
 import { assertReservationConflict, IntegrationDatabase, rejects } from './database.js';
 import { expectedPrimaryKeys, expectedSrsColumns, srsForeignKeys } from './srs.js';
 import { registerAuthenticationTests } from './authentication.js';
+import { registerAnimalTests } from './animal-catalog.js';
 
 const db = new IntegrationDatabase();
 const unique = '23505';
@@ -88,13 +89,13 @@ test('runtime Prisma client connects to the isolated database and serves readine
   }
 });
 
-test('01 all 15 expected public tables exist', async () => {
+test('01 all original public tables and the favorites table exist', async () => {
   const rows = await db.query(`
     SELECT table_name FROM information_schema.tables
       WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name;
   `);
   assert.deepEqual(rows.split('\n').map((line) => line.trim()),
-    expectedPrimaryKeys.map((field) => field.split('.')[0]).sort());
+    [...new Set(expectedPrimaryKeys.map((field) => field.split('.')[0]))].sort());
 });
 
 test('02 all 61 SRS columns and 12 original foreign keys retain their mappings', async () => {
@@ -304,3 +305,4 @@ test('21 reset tokens expire after 30 minutes and only accept use within their l
 });
 
 registerAuthenticationTests(db);
+registerAnimalTests(db);

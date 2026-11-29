@@ -49,4 +49,6 @@ export const expectedPrimaryKeys = [
   'audit_logs.audit_id',
   'password_reset_tokens.token_hash',
   'sessions.session_id_hash',
+  'favorite_animals.user_id',
+  'favorite_animals.animal_id',
 ];

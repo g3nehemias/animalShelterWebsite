@@ -1,106 +1,44 @@
 
 import { useState } from 'react';
 import './AdminAnimals.css';
+import { accountApi } from '../accountApi.js';
+import { animalForm, animalPayload, animalQuery, formatAge, useAnimalData } from '../animalData.js';
+import { useAction } from '../useAction.js';
+import AnimalFields from './AnimalFields.jsx';
+import AnimalPagination from './AnimalPagination.jsx';
+import ArchiveAnimal from './ArchiveAnimal.jsx';
 
-const emptyAnimal = {
-    name: '',
-    species: 'Dog',
-    breed: '',
-    age: '',
-    gender: 'Male',
-    size: 'Medium',
-    image: '',
-    status: 'Available'
-};
-
-function AdminAnimals({
-    animals,
-    onNavigate,
-    onSaveAnimal,
-    onArchiveAnimal,
-    onLogout,
-    currentUser,
-    hasPermission
-}) {
+function AdminAnimals({ onNavigate, onLogout, currentUser, hasPermission }) {
     const [search, setSearch] = useState('');
-    const [statusFilter, setStatusFilter] = useState('All');
+    const [statusFilter, setStatusFilter] = useState('');
     const [showArchived, setShowArchived] = useState(false);
-    const [showForm, setShowForm] = useState(false);
+    const [page, setPage] = useState(1);
+    const [formData, setFormData] = useState(null);
     const [editingAnimal, setEditingAnimal] = useState(null);
-    const [formData, setFormData] = useState(emptyAnimal);
+    const { data, loading, error, reload } = useAnimalData(animalQuery('/staff/animals', {
+        archived: showArchived, status: statusFilter, q: search, page
+    }));
+    const save = useAction();
 
-    const filteredAnimals = animals.filter((animal) => {
-        const searchText = search.toLowerCase();
-
-        const matchesSearch = [
-            animal.name,
-            animal.species,
-            animal.breed
-        ].some((value) =>
-            value.toLowerCase().includes(searchText)
-        );
-
-        const matchesArchive = showArchived
-            ? animal.archived
-            : !animal.archived;
-
-        const matchesStatus =
-            statusFilter === 'All' ||
-            animal.status === statusFilter;
-
-        return matchesSearch && matchesArchive && matchesStatus;
-    });
-
-    function openAddForm() {
-        setEditingAnimal(null);
-        setFormData(emptyAnimal);
-        setShowForm(true);
-    }
-
-    function openEditForm(animal) {
+    function openForm(animal) {
+        save.setError('');
         setEditingAnimal(animal);
-        setFormData({
-            name: animal.name,
-            species: animal.species,
-            breed: animal.breed,
-            age: animal.age,
-            gender: animal.gender,
-            size: animal.size,
-            image: animal.image || '',
-            status: animal.status
-        });
-        setShowForm(true);
+        setFormData(animalForm(animal));
     }
 
     function handleChange(event) {
         const { name, value } = event.target;
-
-        setFormData((previous) => ({
-            ...previous,
-            [name]: value
-        }));
+        setFormData((previous) => ({ ...previous, [name]: value }));
     }
 
     function handleSubmit(event) {
         event.preventDefault();
-
-        onSaveAnimal({
-            ...formData,
-            id: editingAnimal ? editingAnimal.id : Date.now(),
-            archived: editingAnimal ? editingAnimal.archived : false
+        save.run(async () => {
+            const payload = animalPayload(formData, editingAnimal);
+            if (Object.keys(payload).length) await accountApi.saveAnimal(payload, editingAnimal?.id);
+            setFormData(null);
+            reload();
         });
-
-        setShowForm(false);
-        setEditingAnimal(null);
-        setFormData(emptyAnimal);
-    }
-
-    function handleArchive(animal) {
-        const action = animal.archived ? 'restore' : 'archive';
-
-        if (window.confirm(`Are you sure you want to ${action} ${animal.name}?`)) {
-            onArchiveAnimal(animal.id);
-        }
     }
 
     return (
@@ -204,7 +142,7 @@ function AdminAnimals({
                     {hasPermission('animals') && (
                         <button
                             className="add-animal-button"
-                            onClick={openAddForm}
+                            onClick={() => openForm(null)}
                         >
                             + Add New Animal
                         </button>
@@ -215,138 +153,54 @@ function AdminAnimals({
                     <input
                         type="text"
                         placeholder="Search by name, species, or breed..."
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
+                        aria-label="Search shelter animals" maxLength={100} value={search}
+                        onChange={(event) => { setSearch(event.target.value); setPage(1); }}
                     />
 
                     <select
-                        value={statusFilter}
-                        onChange={(event) => setStatusFilter(event.target.value)}
+                        aria-label="Adoption status" value={statusFilter}
+                        onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}
                     >
-                        <option value="All">All Statuses</option>
+                        <option value="">All Statuses</option>
                         <option value="Available">Available</option>
-                        <option value="Pending">Pending</option>
+                        <option>Reserved</option>
+                        <option>Fostered</option>
+                        <option>Unavailable</option>
                         <option value="Adopted">Adopted</option>
                     </select>
 
                     <button
                         className="archive-toggle-button"
-                        onClick={() => setShowArchived(!showArchived)}
+                        onClick={() => { setShowArchived(!showArchived); setPage(1); }}
                     >
                         {showArchived ? 'View Active Animals' : 'View Archived Animals'}
                     </button>
                 </section>
 
-                {hasPermission('animal') && showForm && (
+                {formData && (
                     <section className="animal-form-card">
                         <h2>{editingAnimal ? 'Edit Animal' : 'Add New Animal'}</h2>
 
                         <form onSubmit={handleSubmit}>
-                            <div className="animal-form-grid">
-                                <div>
-                                    <label>Animal Name</label>
-                                    <input
-                                        name="name"
-                                        value={formData.name}
-                                        onChange={handleChange}
-                                        required
-                                    />
+                            <fieldset className="animal-edit-fields" disabled={save.pending}>
+                                <div className="animal-form-grid">
+                                    <AnimalFields values={formData} onChange={handleChange} />
                                 </div>
-
-                                <div>
-                                    <label>Species</label>
-                                    <select
-                                        name="species"
-                                        value={formData.species}
-                                        onChange={handleChange}
-                                    >
-                                        <option>Dog</option>
-                                        <option>Cat</option>
-                                        <option>Other</option>
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label>Breed</label>
-                                    <input
-                                        name="breed"
-                                        value={formData.breed}
-                                        onChange={handleChange}
-                                        required
-                                    />
-                                </div>
-
-                                <div>
-                                    <label>Age</label>
-                                    <input
-                                        name="age"
-                                        placeholder="Example: 2 years"
-                                        value={formData.age}
-                                        onChange={handleChange}
-                                        required
-                                    />
-                                </div>
-
-                                <div>
-                                    <label>Gender</label>
-                                    <select
-                                        name="gender"
-                                        value={formData.gender}
-                                        onChange={handleChange}
-                                    >
-                                        <option>Male</option>
-                                        <option>Female</option>
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label>Size</label>
-                                    <select
-                                        name="size"
-                                        value={formData.size}
-                                        onChange={handleChange}
-                                    >
-                                        <option>Small</option>
-                                        <option>Medium</option>
-                                        <option>Large</option>
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label>Adoption Status</label>
-                                    <select
-                                        name="status"
-                                        value={formData.status}
-                                        onChange={handleChange}
-                                    >
-                                        <option>Available</option>
-                                        <option>Pending</option>
-                                        <option>Adopted</option>
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label>Image URL</label>
-                                    <input
-                                        name="image"
-                                        value={formData.image}
-                                        onChange={handleChange}
-                                        placeholder="Paste an image URL"
-                                    />
-                                </div>
-                            </div>
+                            </fieldset>
+                            {save.error && <p role="alert">{save.error}</p>}
 
                             <div className="animal-form-actions">
                                 <button
                                     type="button"
                                     className="cancel-animal-button"
-                                    onClick={() => setShowForm(false)}
+                                    disabled={save.pending}
+                                    onClick={() => setFormData(null)}
                                 >
                                     Cancel
                                 </button>
 
-                                <button type="submit" className="save-animal-button">
-                                    {editingAnimal ? 'Save Changes' : 'Add Animal'}
+                                <button type="submit" className="save-animal-button" disabled={save.pending}>
+                                    {save.pending ? 'Saving…' : editingAnimal ? 'Save Changes' : 'Add Animal'}
                                 </button>
                             </div>
                         </form>
@@ -356,19 +210,17 @@ function AdminAnimals({
                 <section className="admin-animal-list">
                     <div className="animal-list-heading">
                         <h2>{showArchived ? 'Archived Animals' : 'Shelter Animals'}</h2>
-                        <span>{filteredAnimals.length} animals</span>
+                        {data && <span>{data.total} animals</span>}
                     </div>
 
-                    {filteredAnimals.length === 0 ? (
-                        <div className="empty-animal-list">
-                            No animals found.
-                        </div>
-                    ) : (
-                        <div className="admin-animal-grid">
-                            {filteredAnimals.map((animal) => (
+                    {loading && <p role="status">Loading animals…</p>}
+                    {error && <p role="alert">{error} <button onClick={reload}>Retry</button></p>}
+                    {data?.items.length === 0 && <p className="empty-animal-list">No animals found.</p>}
+                    <div className="admin-animal-grid">
+                        {data?.items.map((animal) => (
                                 <article className="admin-animal-card" key={animal.id}>
-                                    {animal.image ? (
-                                        <img src={animal.image} alt={animal.name} />
+                                    {animal.photoUrl ? (
+                                        <img src={animal.photoUrl} alt={animal.name} referrerPolicy="no-referrer" />
                                     ) : (
                                         <div className="animal-image-placeholder">
                                             No Image
@@ -378,36 +230,26 @@ function AdminAnimals({
                                     <div className="admin-animal-info">
                                         <div className="animal-card-heading">
                                             <h3>{animal.name}</h3>
-                                            <span className={`animal-status ${animal.status.toLowerCase()}`}>
-                                                {animal.status}
+                                            <span className={`animal-status ${animal.adoptionStatus.toLowerCase()}`}>
+                                                {animal.adoptionStatus}
                                             </span>
                                         </div>
 
                                         <p>{animal.breed}</p>
-                                        <p>{animal.species} · {animal.age} · {animal.gender}</p>
+                                        <p>{animal.species} · {formatAge(animal.age)} · {animal.gender}</p>
                                         <p>Size: {animal.size}</p>
 
                                         <div className="admin-animal-actions">
-                                            {hasPermission('animals') && (
-                                                <>
-                                                    <button onClick={() => openEditForm(animal)}>
-                                                        Edit
-                                                    </button>
-
-                                                    <button
-                                                        className="archive-animal-button"
-                                                        onClick={() => handleArchive(animal)}
-                                                    >
-                                                        {animal.archived ? 'Restore' : 'Archive'}
-                                                    </button>
-                                                </>
-                                            )}
+                                            <button onClick={() => onNavigate('admin-animal-profile', animal)}>View Profile</button>
+                                            <button onClick={() => openForm(animal)}>Edit</button>
+                                            <ArchiveAnimal className="archive-animal-button" animal={animal}
+                                                onChanged={() => { if (data.items.length === 1 && page > 1) setPage(page - 1); else reload(); }} />
                                         </div>
                                     </div>
                                 </article>
-                            ))}
-                        </div>
-                    )}
+                        ))}
+                    </div>
+                    <AnimalPagination data={data} loading={loading} onPage={setPage} />
                 </section>
             </main>
         </div>

@@ -5,6 +5,7 @@ import { hasPermission as userHasPermission, landingPage, resolvePage } from './
 import { useAccountNavigation } from './accountNavigation.js';
 import { useSession } from './useSession.js';
 import { useAction } from './useAction.js';
+import { useAnimalData } from './animalData.js';
 import PasswordAccess, { AuthCard } from './pages/PasswordAccess.jsx';
 import Register from './pages/Register';
 import Home from './pages/Home';
@@ -45,97 +46,23 @@ function App({ initialRoute }) {
     {
         id: 101,
         animalName: 'Buddy',
-        animalId: 1,
+        animalId: null,
         date: '11/02/2026',
         status: 'Accepted'
     },
     {
         id: 102,
         animalName: 'Luna',
-        animalId: 2,
+        animalId: null,
         date: '11/08/2026',
         status: 'Pending'
     },
     {
         id: 103,
         animalName: 'Max',
-        animalId: 3,
+        animalId: null,
         date: '10/25/2026',
         status: 'Rejected'
-    }
-  ]);
-  const [animals, setAnimals] = useState([
-    {
-        id: 1,
-        name: 'Buddy',
-        species: 'Dog',
-        breed: 'Golden Retriever',
-        age: '2 years',
-        gender: 'Male',
-        size: 'Large',
-        image: 'https://images.unsplash.com/photo-1633722715463-d30f4f325e24?w=600',
-        status: 'Available',
-        archived: false
-    },
-    {
-        id: 2,
-        name: 'Luna',
-        species: 'Cat',
-        breed: 'Domestic Shorthair',
-        age: '1 year',
-        gender: 'Female',
-        size: 'Small',
-        image: 'https://images.unsplash.com/photo-1573865526739-10659fec78a5?w=600',
-        status: 'Available',
-        archived: false
-    },
-    {
-        id: 3,
-        name: 'Max',
-        species: 'Dog',
-        breed: 'German Shepherd',
-        age: '3 years',
-        gender: 'Male',
-        size: 'Large',
-        image: 'https://images.unsplash.com/photo-1589941013453-ec89f33b5e95?w=600',
-        status: 'Available',
-        archived: false
-    },
-    {
-        id: 4,
-        name: 'Bella',
-        species: 'Dog',
-        breed: 'Beagle',
-        age: '8 months',
-        gender: 'Female',
-        size: 'Medium',
-        image: 'https://images.unsplash.com/photo-1505628346881-b72b27e84530?w=600',
-        status: 'Available',
-        archived: false
-    },
-    {
-        id: 5,
-        name: 'Oliver',
-        species: 'Cat',
-        breed: 'Tabby',
-        age: '2 years',
-        gender: 'Male',
-        size: 'Small',
-        image: 'https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=600',
-        status: 'Available',
-        archived: false
-    },
-    {
-        id: 6,
-        name: 'Charlie',
-        species: 'Dog',
-        breed: 'Labrador Retriever',
-        age: '4 years',
-        gender: 'Male',
-        size: 'Large',
-        image: 'https://images.unsplash.com/photo-1552053831-71594a27632d?w=600',
-        status: 'Available',
-        archived: false
     }
   ]);
   const [inventory, setInventory] = useState([
@@ -179,7 +106,14 @@ function App({ initialRoute }) {
   const [adoptionHistory, setAdoptionHistory] = useState([]);
   const [schedules, setSchedules] = useState([]);
   const currentPage = resolvePage(route.page, currentUser);
-  const selectedAnimal = animals.find((animal) => animal.id === route.animalId);
+  const isInternalProfile = currentPage === 'admin-animal-profile';
+  const requestsProfile = isInternalProfile || ['animal-details', 'application'].includes(currentPage);
+  const validAnimalId = Number.isInteger(route.animalId) && route.animalId > 0 && route.animalId <= 2147483647;
+  const animalPath = requestsProfile && validAnimalId
+    ? (isInternalProfile ? '/staff/animals/' : '/animals/') + route.animalId
+    : null;
+  const selected = useAnimalData(animalPath);
+  const selectedAnimal = selected.data?.animal;
 
   function hasPermission(permission) {
     return userHasPermission(currentUser, permission);
@@ -198,7 +132,7 @@ function App({ initialRoute }) {
       form.reset();
       setShowPassword(false);
       setCurrentUser(user);
-      navigate(landingPage(user));
+      navigate(route.page === 'application' && validAnimalId ? 'application' : landingPage(user));
     });
   }
 
@@ -312,36 +246,6 @@ function App({ initialRoute }) {
     );
   }
 
-  function handleSaveAnimal(animal) {
-  if (!hasPermission('animals')) return;
-
-    setAnimals((previousAnimals) => {
-      const existingAnimal = previousAnimals.some(
-          (item) => item.id === animal.id
-      );
-
-      if (existingAnimal) {
-          return previousAnimals.map((item) =>
-              item.id === animal.id ? animal : item
-          );
-      }
-
-      return [animal, ...previousAnimals];
-    });
-  }
-
-  function handleArchiveAnimal(animalId) {
-    if (!hasPermission('animals')) return;
-
-    setAnimals((previousAnimals) =>
-        previousAnimals.map((animal) =>
-            animal.id === animalId
-                ? { ...animal, archived: !animal.archived }
-                : animal
-        )
-    );
-  } 
-
   function handleAddAdoptionRecord(record) {
     if (!hasPermission('animals')) return;
 
@@ -401,27 +305,32 @@ function App({ initialRoute }) {
       return (
           <Home
               onNavigate={navigate}
+              user={currentUser}
               onBrowseAnimals={() => navigate('animals')}
           />
       );
     }
 
-    if (currentPage === 'animals') {
-        return (
-            <Animals
-                animals={animals}
-                onNavigate={navigate}
-            />
-        );
+    if (currentPage === 'animals' || currentPage === 'favorites') {
+      return <Animals key={currentPage} favorites={currentPage === 'favorites'} user={currentUser} onNavigate={navigate} />;
     }
 
-    if (['animal-details', 'application'].includes(currentPage) && !selectedAnimal) {
-      return <AuthCard title="Select an animal"><button className="login-button" onClick={() => navigate('animals')}>Browse Animals</button></AuthCard>;
+    if (requestsProfile && !selectedAnimal) {
+      const back = isInternalProfile ? 'admin-animals' : 'animals';
+      return (
+        <AuthCard title={selected.loading ? 'Loading animal' : selected.error ? 'Unable to open animal' : 'Select an animal'}>
+          {selected.loading && <p role="status">Loading animal…</p>}
+          {selected.error && <p role="alert">{selected.error} <button onClick={selected.reload}>Retry</button></p>}
+          <button className="login-button" onClick={() => navigate(back)}>{isInternalProfile ? 'Animal Management' : 'Browse Animals'}</button>
+        </AuthCard>
+      );
     }
 
     if (currentPage === 'animal-details') {
         return (
             <AnimalDetails
+                key={selectedAnimal.id}
+                user={currentUser}
                 animal={selectedAnimal}
                 onNavigate={navigate}
             />
@@ -429,6 +338,11 @@ function App({ initialRoute }) {
     }
 
     if (currentPage === 'application') {
+        if (selectedAnimal.adoptionStatus !== 'Available') {
+          return <AuthCard title="Animal is no longer available">
+            <button className="login-button" onClick={() => navigate('animal-details')}>Back to Animal Details</button>
+          </AuthCard>;
+        }
         return (
             <AdoptionApplication
                 animal={selectedAnimal}
@@ -480,10 +394,7 @@ function App({ initialRoute }) {
     if (currentPage === 'admin-animals') {
       return (
           <AdminAnimals
-              animals={animals}
               onNavigate={navigate}
-              onSaveAnimal={handleSaveAnimal}
-              onArchiveAnimal={handleArchiveAnimal}
               onLogout={handleLogout}
               currentUser={currentUser}
               hasPermission={hasPermission}
@@ -494,12 +405,9 @@ function App({ initialRoute }) {
     if (currentPage === 'admin-animal-profile') {
       const animal = selectedAnimal;
 
-      if (!animal) {
-        return <AuthCard title="Select an animal"><button className="login-button" onClick={() => navigate('admin-animals')}>Animal Management</button></AuthCard>;
-      }
-
       return (
         <AdminAnimalProfile
+            key={animal.id}
             animal={animal}
             medicalRecords={medicalRecords.filter(
                 (record) => Number(record.animalId) === animal.id
@@ -515,8 +423,7 @@ function App({ initialRoute }) {
             )}
             onAddAdoptionRecord={handleAddAdoptionRecord}
             onNavigate={navigate}
-            onSaveAnimal={handleSaveAnimal}
-            onArchiveAnimal={handleArchiveAnimal}
+            onAnimalChanged={selected.reload}
             onAddMedicalRecord={handleAddMedicalRecord}
             onAddAppointment={handleAddAppointment}
         />
@@ -539,7 +446,6 @@ function App({ initialRoute }) {
     if (currentPage === 'admin-medical-records') {
       return (
         <AdminMedicalRecords
-          animals={animals}
           medicalRecords={medicalRecords}
           onNavigate={navigate}
           onAddRecord={handleAddMedicalRecord}
@@ -561,7 +467,6 @@ function App({ initialRoute }) {
     if (currentPage === 'admin-appointments') {
       return (
         <AdminAppointments
-          animals={animals}
           appointments={appointments}
           onNavigate={navigate}
           onAddAppointment={handleAddAppointment}
@@ -650,6 +555,9 @@ function App({ initialRoute }) {
           </button>
           {login.error && <p className="login-message" role="alert">{login.error}</p>}
         </form>
+        <div className="signup-link">
+          <button type="button" className="text-button" onClick={() => navigate('animals')}>Browse Animals</button>
+        </div>
         {!currentUser && (
           <div className="signup-link">
             Don't have an account?{' '}

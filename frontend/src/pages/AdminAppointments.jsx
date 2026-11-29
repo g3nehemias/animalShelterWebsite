@@ -1,9 +1,9 @@
 
 import { useState } from 'react';
+import { useAnimalReferences } from '../animalData.js';
 import './AdminAppointments.css';
 
 function AdminAppointments({
-    animals,
     appointments,
     onNavigate,
     onAddAppointment,
@@ -16,6 +16,7 @@ function AdminAppointments({
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('All');
     const [showForm, setShowForm] = useState(false);
+    const { activeAnimals, animalName, canSelectAnimal, loading, error, reload } = useAnimalReferences();
 
     const [formData, setFormData] = useState({
         animalId: '',
@@ -27,17 +28,9 @@ function AdminAppointments({
         status: 'Scheduled'
     });
 
-    const activeAnimals = animals.filter((animal) => !animal.archived);
-
     const filteredAppointments = appointments.filter((appointment) => {
-        const animal = animals.find(
-            (item) => item.id === Number(appointment.animalId)
-        );
-
-        const animalName = animal ? animal.name : '';
-
         const matchesSearch =
-            animalName.toLowerCase().includes(search.toLowerCase()) ||
+            animalName(appointment.animalId).toLowerCase().includes(search.toLowerCase()) ||
             appointment.applicantName.toLowerCase().includes(search.toLowerCase());
 
         const matchesStatus =
@@ -61,7 +54,7 @@ function AdminAppointments({
         if (!hasPermission('appointments')) return;
 
         if (
-            !formData.animalId ||
+            !canSelectAnimal(formData.animalId) ||
             !formData.applicantName.trim() ||
             !formData.date ||
             !formData.time
@@ -180,7 +173,7 @@ function AdminAppointments({
 
                     <span className="admin-role">{currentUser?.role}</span>
 
-                    {hasPermission('appointment') && (
+                    {hasPermission('appointments') && (
                         <button
                             className="appointment-add-button"
                             onClick={() => setShowForm(!showForm)}
@@ -190,15 +183,20 @@ function AdminAppointments({
                     )}
                 </header>
 
+                {loading && <p role="status">Loading animal references…</p>}
+                {error && <p role="alert">{error} <button type="button" onClick={reload}>Retry</button></p>}
+
                 {hasPermission('appointments') && showForm && (
                     <form className="appointment-form" onSubmit={handleSubmit}>
                         <h2>Schedule New Appointment</h2>
 
-                        <label>Animal</label>
+                        <label htmlFor="appointment-animal">Animal</label>
                         <select
+                            id="appointment-animal"
                             name="animalId"
                             value={formData.animalId}
                             onChange={handleInputChange}
+                            disabled={loading || Boolean(error)}
                             required
                         >
                             <option value="">Select an animal</option>
@@ -258,7 +256,7 @@ function AdminAppointments({
                             placeholder="Enter appointment notes..."
                         />
 
-                        <button type="submit">Save Appointment</button>
+                        <button type="submit" disabled={!canSelectAnimal(formData.animalId)}>Save Appointment</button>
                     </form>
                 )}
 
@@ -288,15 +286,10 @@ function AdminAppointments({
                                 No appointments found.
                             </p>
                         ) : (
-                            filteredAppointments.map((appointment) => {
-                                const animal = animals.find(
-                                    (item) => item.id === Number(appointment.animalId)
-                                );
-
-                                return (
+                            filteredAppointments.map((appointment) => (
                                     <div className="appointment-card" key={appointment.id}>
                                         <div className="appointment-info">
-                                            <h3>{animal ? animal.name : 'Unknown Animal'}</h3>
+                                            <h3>{animalName(appointment.animalId)}</h3>
                                             <p><strong>Applicant:</strong> {appointment.applicantName}</p>
                                             <p><strong>Type:</strong> {appointment.type}</p>
                                             <p><strong>Date:</strong> {appointment.date}</p>
@@ -332,8 +325,7 @@ function AdminAppointments({
                                             </div>
                                         )}
                                     </div>
-                                );
-                            })
+                            ))
                         )}
                     </div>
                 </section>

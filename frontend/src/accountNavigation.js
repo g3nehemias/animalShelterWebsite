@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react';
 
 export function readRoute(browser) {
   const { pathname, search, hash } = browser.location;
-  const page = pathname.slice(1).replace(/\/$/, '');
+  const path = pathname.slice(1).replace(/\/$/, '');
+  const profileId = /^animals\/(\d+)$/.exec(path)?.[1];
+  const page = profileId ? 'animal-details' : path;
   let token;
   if (['reset-password', 'activate-account'].includes(page) && hash) {
     token = new URLSearchParams(hash.slice(1)).get('token');
     browser.history.replaceState(browser.history.state, '', pathname + search);
   }
-  return { page, token, animalId: browser.history.state?.animalId };
+  return { page, token, animalId: profileId ? Number(profileId) : browser.history.state?.animalId };
 }
 
 export function useAccountNavigation(initialRoute) {

@@ -102,6 +102,11 @@ export function createAccountApi(base = '/api/v1', fetchRequest = globalThis.fet
   const patch = (path, body) => request(path, { method: 'PATCH', body });
 
   return {
+    readAnimalData: (path) => request(path),
+    saveAnimal: (body, id) => id ? patch(`/staff/animals/${id}`, body) : post('/staff/animals', body),
+    archiveAnimal: (id, reason) => post(`/staff/animals/${id}/archive`, { reason }),
+    restoreAnimal: (id) => post(`/staff/animals/${id}/restore`),
+    setFavorite: (id, saved) => request(`/me/favorites/${id}`, { method: saved ? 'PUT' : 'DELETE' }),
     invalidateSession,
     subscribeToSessionExpiry(listener) {
       sessionListeners.add(listener);

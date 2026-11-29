@@ -1,7 +1,9 @@
+import { useAnimalData } from '../animalData.js';
 
 import './AdminDashboard.css';
 
 function AdminDashboard({ onNavigate, onLogout, currentUser, hasPermission }) {
+    const { data, loading, error, reload } = useAnimalData('/staff/dashboard/animals');
     return (
         <div className="admin-page">
             <aside className="admin-sidebar">
@@ -100,28 +102,30 @@ function AdminDashboard({ onNavigate, onLogout, currentUser, hasPermission }) {
                     </span>
                 </header>
 
+                {loading && <p role="status">Loading animal statistics…</p>}
+                {error && <p role="alert">{error} <button onClick={reload}>Retry</button></p>}
                 <section className="admin-stats">
                     <div className="admin-stat-card">
                         <h3>Total Animals</h3>
-                        <p>48</p>
+                        <p>{data?.total ?? '—'}</p>
                         <span>Currently in the shelter</span>
                     </div>
 
                     <div className="admin-stat-card">
                         <h3>Available Animals</h3>
-                        <p>32</p>
+                        <p>{data?.available ?? '—'}</p>
                         <span>Ready for adoption</span>
                     </div>
 
                     <div className="admin-stat-card">
                         <h3>Pending Applications</h3>
-                        <p>8</p>
-                        <span>Awaiting reviews</span>
+                        <p>—</p>
+                        <span>Adoption application workflow pending</span>
                     </div>
 
                     <div className="admin-stat-card">
                         <h3>Adopted Animals</h3>
-                        <p>16</p>
+                        <p>{data?.adopted ?? '—'}</p>
                         <span>Successfully adopted</span>
                     </div>
                 </section>

@@ -34,6 +34,18 @@ npm.cmd run test:live
 
 The live suite uses the verified backend integration runner to create and migrate a disposable database. It generates its own Administrator credentials and launches the real account API and Vite on assigned loopback ports. Playwright makes real account requests through Vite and opens links delivered to Mailpit. The suite compares read-only primary database fingerprints before and after the run, stops its own listeners, and verifies removal of its database and messages.
 
+### Phase 3 catalog checks
+
+Open `http://localhost:5174/animals` to browse without signing in. Search by name, species, or breed and combine the filters. Public profiles also support direct links at `/animals/:id`. Adopters can save or remove a favorite from the profile and revisit it from **Favorites** after signing out, signing in, or refreshing.
+
+Staff, Managers, and Administrators use **Animal Management** to create and edit profiles, confirm archiving with a reason, view archived records, and restore them. New records are available by default. Reservation and adoption status come from the adoption lifecycle. The dashboard loads animal counts from the API and identifies pending application metrics. The adoption form and other business demos still use their existing local workflows.
+
+`npm.cmd run test:live` also verifies catalog writes, anonymous filtering and profiles, adoption-form return navigation, persistent favorites, archive visibility, and dashboard counts in the disposable database. For a manual check, follow the [approved migration steps](../backend/README.md#applying-the-phase-3-migration-to-development-after-approval), open the public catalog, and sign in to check the role-specific screens. Use the isolated suite for account and catalog writes during verification.
+
+Existing medical and appointment demos resolve animal names across all pages of the authorized staff catalog, including archived records. New record pickers offer active animals only. Archived animal profiles retain their history and disable new record creation.
+
+Phase 3 verification passed 8 frontend unit tests, 17 isolated browser tests, and 6 live browser scenarios. The live run verified historical names after archiving an animal beyond the first 100 records, confirmed identical primary database fingerprints, and removed its PostgreSQL database and Mailpit messages. The production build and targeted lint passed.
+
 ## Manual browser checks with Mailpit
 
 Run account-changing checks against a disposable local backend and database. Set up a separate checkout with its own backend `.env`, a dedicated PostgreSQL host port, and a distinct Compose project. Run `docker compose -p asms-browser up -d postgres` in that checkout and verify the disposable target with `npm.cmd run db:verify` before applying migrations or initializing a test Administrator. Use backend port `3001` if the primary server is on `3000`, keep `MAIL_MODE=local`, and point this frontend at the disposable API with `$env:VITE_API_BASE_URL = 'http://localhost:3001/api/v1'` before starting Vite.

@@ -4,6 +4,8 @@ Phase 2B.2 adds authentication, authorization, profile management, and internal 
 
 Phase 2B.3 connects the React frontend at `http://localhost:5174`. Use that exact origin in `CORS_ALLOWED_ORIGINS` and set `APP_PUBLIC_URL` to it for local Mailpit links. See the [frontend setup and browser checks](../frontend/README.md).
 
+Phase 3 adds the public animal catalog, internal animal management, per-user favorites, and animal dashboard counts. See the [catalog API contract](src/modules/README.md#animal-catalog-api).
+
 ## Prerequisites
 
 - Node.js 22.12+ on the 22.x line, or Node.js 24.x
@@ -64,7 +66,7 @@ For the existing Phase 1 database, start the Compose service if it is stopped. U
 
 1. Review [the migration SQL](prisma/migrations/20261128000000_authentication/migration.sql), then run the validation, generation, and isolated integration commands below. The migration aborts if existing email addresses collide after normalization or an internal account lacks a Staff row. Resolve those cases explicitly before deployment.
 2. Back up the intended database and pause the API during deployment. Run `npm.cmd run db:verify` and confirm the intended host, port, database, and schema. Run `npx.cmd --no-install prisma migrate status` and confirm the expected migration history. A pending migration produces a nonzero status before deployment.
-3. Run `npx.cmd --no-install prisma migrate deploy`. Stop on error and review the reported migration state before retrying. Run `npx.cmd --no-install prisma migrate status` again and confirm both migrations are applied. Run `npm.cmd run prisma:generate`.
+3. Run `npx.cmd --no-install prisma migrate deploy` after approval for every pending migration in the checkout. Stop on error and review the reported migration state before retrying. Run `npx.cmd --no-install prisma migrate status` again to confirm the expected migrations are applied. Run `npm.cmd run prisma:generate`.
 4. Add the authentication settings to the existing private `.env` while preserving its database settings. Start the API and verify `/api/v1/health` and `/api/v1/ready`. Provision the first Administrator only as a separately authorized operational step.
 
 The migration uses PostgreSQL's `btree_gist` extension. The local Compose database user can install it. On any later managed environment, arrange extension access before applying the migration. The frontend can be started independently by its owner.
@@ -82,9 +84,37 @@ npm.cmd audit
 
 Select a local Docker context before running the suite and unset `DOCKER_HOST` if set. The runner accepts Windows Docker Desktop's local engine pipes, standard Docker Engine sockets on Linux (including the current user's rootless socket), and Docker Desktop's standard Unix sockets on macOS and Linux. Remote contexts, TCP Docker endpoints, and unrecognized sockets are rejected. The selected context is checked and the resolved local endpoint is pinned for the run.
 
-The runner checks the ASMS container identity, Compose labels, IPv4 loopback binding, configured host port, and PostgreSQL major version. It creates a fresh `asms_integration_<random hex>` database from `template0` through the container socket, then verifies the isolated database and cluster identity over TCP before applying both migrations with the isolated [Prisma test configuration](integration/prisma.config.mjs). It uses the `postgres` maintenance database for test database creation and cleanup. Test statements run only against the generated database. The runner drops it and verifies its removal. It prints the isolated target and test results without credentials. It requires local Docker access and a PostgreSQL role that can create databases in the ASMS instance.
+The runner checks the ASMS container identity, Compose labels, IPv4 loopback binding, configured host port, and PostgreSQL major version. It creates a fresh `asms_integration_<random hex>` database from `template0` through the container socket, then verifies the isolated database and cluster identity over TCP before applying all three migrations with the isolated [Prisma test configuration](integration/prisma.config.mjs). It uses the `postgres` maintenance database for test database creation and cleanup. Test statements run only against the generated database. The runner drops it and verifies its removal. It prints the isolated target and test results without credentials. It requires local Docker access and a PostgreSQL role that can create databases in the ASMS instance.
+
+### Applying the Phase 3 migration to development after approval
+
+Run the following from `backend/`. Confirm `db:verify` reports the intended local database and `migrate status` lists `20261129000000_animal_catalog` as the only pending migration. A pending migration makes `migrate status` exit nonzero.
+
+```powershell
+npm.cmd run db:verify
+npx.cmd --no-install prisma migrate status
+```
+
+After explicit approval to migrate the primary development database, deploy the new migration, confirm the result, and regenerate the client. Restart the development API with `npm.cmd run dev` in its terminal after generation.
+
+```powershell
+npx.cmd --no-install prisma migrate deploy
+npx.cmd --no-install prisma migrate status
+npm.cmd run prisma:generate
+```
+
+Check the running API from another terminal. An empty catalog is a valid response if there are no available animals.
+
+```powershell
+Invoke-RestMethod 'http://127.0.0.1:3000/api/v1/ready'
+Invoke-RestMethod 'http://127.0.0.1:3000/api/v1/animals?limit=5'
+```
+
+The migration adds optional size, description, color, public location, and intake weight in pounds. Existing records retain their status, age in months, photo URL, and archive metadata. The favorites table has a composite primary key over user and animal, a timestamp, foreign keys, and an animal lookup index. The catalog index supports archive and status filtering. Intake weight is separate from the existing historical weight records.
 
 The suite checks SRS catalog mappings, database constraints, HTTP readiness, and authentication and account workflows. Authentication tests use fake email delivery or Nodemailer's non-delivering JSON transport. The ordinary `npm.cmd test` command is independent of PostgreSQL and Docker.
+
+Phase 3 verification passed 30 backend unit checks and 42 PostgreSQL integration checks. The catalog checks cover validation, role enforcement, combined search and pagination, archive and reservation rules, favorites, and persisted dashboard counts.
 
 ## Schema scope
 

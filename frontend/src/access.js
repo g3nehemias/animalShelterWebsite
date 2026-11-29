@@ -32,7 +32,9 @@ export function resolvePage(page, user) {
     if (!user) return 'login';
     return hasPermission(user, pagePermissions[page]) ? page : 'forbidden';
   }
-  if (['home', 'animals', 'animal-details', 'application', 'applications', 'account'].includes(page)) {
+  if (['home', 'animals', 'animal-details'].includes(page)) return page;
+  if (page === 'favorites') return user ? (user.role === 'Adopter' ? page : 'forbidden') : 'login';
+  if (['application', 'applications', 'account'].includes(page)) {
     return user ? page : 'login';
   }
   if (['login', 'forgot-password', 'reset-password', 'activate-account'].includes(page)) return page;

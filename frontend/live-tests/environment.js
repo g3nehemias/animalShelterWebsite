@@ -15,6 +15,7 @@ import { startHttpServer } from '../../backend/src/http-server.js';
 import { resolveAccountConfig } from '../../backend/src/modules/account-config.js';
 import { createAccountMailer } from '../../backend/src/modules/account-mail.js';
 import { createAccountRoutes } from '../../backend/src/modules/account-routes.js';
+import { createAnimalRoutes } from '../../backend/src/modules/animals.js';
 import viteConfig from '../vite.config.js';
 
 const host = '127.0.0.1';
@@ -109,7 +110,8 @@ export async function withLiveServers(isolated, database, run) {
       MAIL_MODE: 'local',
       MAIL_CAPTURE_PORT: readBackendEnv().MAIL_CAPTURE_PORT
     }, [origin]);
-    const routes = createAccountRoutes({ db: database.client, config, mailer: createAccountMailer(config, logger), logger });
+    const routes = [createAccountRoutes({ db: database.client, config, mailer: createAccountMailer(config, logger), logger }),
+      createAnimalRoutes({ db: database.client, config })];
     const accountApp = createApp({ allowedOrigins: [origin], checkDatabase: database.check, routes, logger });
     app = (request, response) => {
       response.setHeader('X-ASMS-Live-Test', runId);

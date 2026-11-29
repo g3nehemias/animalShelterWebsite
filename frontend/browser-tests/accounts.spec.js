@@ -2,6 +2,10 @@ import { expect, test } from '@playwright/test';
 
 const password = 'a test-only passphrase';
 const contact = { firstName: 'Jamie', lastName: 'Parker', email: 'jamie@example.invalid', phone: '555-123-4567' };
+const catalog = [
+  { id: 2, name: 'Luna', species: 'Cat', breed: 'Domestic Shorthair', age: 12, gender: 'Female', size: 'Small', adoptionStatus: 'Available' },
+  { id: 3, name: 'Max', species: 'Dog', breed: 'German Shepherd', age: 36, gender: 'Male', size: 'Large', adoptionStatus: 'Available' }
+];
 
 function account(role = 'Adopter', overrides = {}) {
   return {
@@ -39,6 +43,10 @@ async function stubAccounts(page, { user = null, handlers = {} } = {}) {
 
     const handler = handlers[`${method} ${path}`];
     if (handler) return handler({ route, success, fail, body });
+    if (method === 'GET' && pathname === '/api/v1/animals') return success({ items: catalog, total: catalog.length, page: 1, limit: 24 });
+    if (method === 'GET' && /^\/animals\/\d+$/.test(path)) return success({ animal: catalog.find(({ id }) => path === `/animals/${id}`) });
+    if (method === 'GET' && /^\/me\/favorites\/\d+$/.test(path)) return success({ saved: false });
+    if (method === 'GET' && path === '/staff/dashboard/animals') return success({ total: 2, available: 2, adopted: 0 });
     if (path === '/me' && method === 'GET') return user ? success({ user }) : unauthenticated();
     if (path === '/auth/session/activity' && method === 'POST') return user ? success() : unauthenticated();
     if (path === '/auth/login' && method === 'POST') {
@@ -104,6 +112,59 @@ for (const [action, animal] of [['Back to Animal Details', 'Luna'], ['Cancel', '
     await expect(animalHeading).toBeVisible();
   });
 }
+
+test('the anonymous animal catalog shows loading, API errors, retry and filtered results', async ({ page }) => {
+  let releaseResponse;
+  const waitForResponse = new Promise((resolve) => { releaseResponse = resolve; });
+  let recovered = false;
+  await stubAccounts(page, { handlers: {
+    'GET /animals?page=1&status=Available': async ({ success, fail }) => {
+      await waitForResponse;
+      return recovered ? success({ items: catalog, total: 2, page: 1, limit: 24 }) : fail(503, 'CATALOG_UNAVAILABLE', 'Catalog unavailable.');
+    },
+    'GET /animals?page=1&status=Available&q=Luna': ({ success }) => success({ items: [catalog[0]], total: 1, page: 1, limit: 24 }),
+    'GET /animals?page=1&status=Available&q=No+match': ({ success }) => success({ items: [], total: 0, page: 1, limit: 24 })
+  } });
+  await page.goto('/animals');
+  await expect(page.getByRole('status')).toHaveText('Loading animals…');
+  releaseResponse();
+  await expect(page.getByRole('alert')).toContainText('Catalog unavailable.');
+  recovered = true;
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByRole('heading', { name: 'Max' })).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search animals' }).fill('Luna');
+  await expect(page.getByRole('heading', { name: 'Luna' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Max' })).toHaveCount(0);
+  await page.getByRole('searchbox', { name: 'Search animals' }).fill('No match');
+  await expect(page.getByText('No animals match your search')).toBeVisible();
+});
+
+test('an internal animal picker retries a failed later page without showing partial choices', async ({ page }) => {
+  const first = Array.from({ length: 100 }, (_, index) => ({ id: index + 1, name: `First-page animal ${index + 1}`, species: 'Dog' }));
+  const last = [
+    { id: 101, name: 'Archived animal', species: 'Dog', archivedAt: '2026-11-29T12:00:00Z' },
+    { id: 102, name: 'Later animal', species: 'Cat', archivedAt: null }
+  ];
+  let retry = false;
+  await stubAccounts(page, { user: account('Staff'), handlers: {
+    'GET /staff/animals?limit=100&page=1': ({ success }) => success({ items: first, total: 102, page: 1, limit: 100 }),
+    'GET /staff/animals?limit=100&page=2': ({ success, fail }) => retry
+      ? success({ items: last, total: 102, page: 2, limit: 100 })
+      : fail(503, 'CATALOG_UNAVAILABLE', 'Animal references unavailable.')
+  } });
+  await page.goto('/admin-appointments');
+  await page.getByRole('button', { name: '+ Schedule Appointment', exact: true }).click();
+  const picker = page.getByRole('combobox', { name: 'Animal', exact: true });
+  await expect(page.getByRole('alert')).toContainText('Animal references unavailable.');
+  await expect(picker).toBeDisabled();
+  await expect(picker.getByRole('option')).toHaveCount(1);
+  retry = true;
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(picker).toBeEnabled();
+  await expect(picker.locator('option[value="101"]')).toHaveCount(0);
+  await picker.selectOption('102');
+  await expect(picker).toHaveValue('102');
+});
 
 test('registers an adopter, handles duplicate email, and requires a separate sign-in', async ({ page }) => {
   let attempts = 0;

@@ -1,39 +1,9 @@
 import './Home.css';
+import { useAnimalData } from '../animalData.js';
 
-const featuredAnimals = [
-    {
-        id: 1,
-        name: 'Buddy',
-        species: 'Dog',
-        breed: 'Golden Retriever',
-        age: '2 years',
-        gender: 'Male',
-        size: 'Large',
-        image: 'https://images.unsplash.com/photo-1633722715463-d30f4f325e24?w=600'
-    },
-    {
-        id: 2,
-        name: 'Luna',
-        species: 'Cat',
-        breed: 'Domestic Shorthair',
-        age: '1 year',
-        gender: 'Female',
-        size: 'Small',
-        image: 'https://images.unsplash.com/photo-1573865526739-10659fec78a5?w=600'
-    },
-    {
-        id: 3,
-        name: 'Max',
-        species: 'Dog',
-        breed: 'German Shepherd',
-        age: '3 years',
-        gender: 'Male',
-        size: 'Large',
-        image: 'https://images.unsplash.com/photo-1589941013453-ec89f33b5e95?w=600'
-    }
-];
-
-function Home({ onBrowseAnimals, onNavigate }) {
+function Home({ onBrowseAnimals, onNavigate, user }) {
+    const { data, loading, error, reload } = useAnimalData('/animals?limit=3');
+    const featuredAnimals = data?.items ?? [];
     return (
         <div className="home-page">
 
@@ -45,8 +15,13 @@ function Home({ onBrowseAnimals, onNavigate }) {
                 <div className="navbar-links">
                     <button onClick={() => onNavigate('home')}>Home</button>
                     <button onClick={onBrowseAnimals}>Browse Animals</button>
-                    <button onClick={() => onNavigate('applications')}>My Applications</button>
-                    <button onClick={() => onNavigate('account')}>Account</button>
+                    {user ? (
+                        <>
+                            <button onClick={() => onNavigate('applications')}>My Applications</button>
+                            <button onClick={() => onNavigate('account')}>Account</button>
+                            {user.role === 'Adopter' && <button onClick={() => onNavigate('favorites')}>Favorites</button>}
+                        </>
+                    ) : <button onClick={() => onNavigate('login')}>Sign In</button>}
                 </div>
             </nav>
 
@@ -56,10 +31,13 @@ function Home({ onBrowseAnimals, onNavigate }) {
                     <p>Meet your new best friend and give an animal a loving home.</p>
                 </section>
 
+                {loading && <p role="status">Loading animals…</p>}
+                {error && <p role="alert">{error} <button onClick={reload}>Retry</button></p>}
+                {data && !featuredAnimals.length && <p>No animals are currently available.</p>}
                 <section className="featured-animals">
                     {featuredAnimals.map((animal) => (
                         <article className="home-animal-card" key={animal.id}>
-                            <img src={animal.image} alt={animal.name} />
+                            {animal.photoUrl && <img src={animal.photoUrl} alt={animal.name} referrerPolicy="no-referrer" />}
 
                             <div className="home-animal-info">
                                 <h2>{animal.name}</h2>

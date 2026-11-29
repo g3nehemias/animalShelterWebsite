@@ -1,6 +1,11 @@
 
 import { useState } from 'react';
 import './AdminAnimalProfile.css';
+import { accountApi } from '../accountApi.js';
+import { animalForm, animalPayload, formatAge } from '../animalData.js';
+import { useAction } from '../useAction.js';
+import AnimalFields from './AnimalFields.jsx';
+import ArchiveAnimal from './ArchiveAnimal.jsx';
 
 function AdminAnimalProfile({
     animal,
@@ -9,27 +14,18 @@ function AdminAnimalProfile({
     applications,
     adoptionHistory,
     onNavigate,
-    onSaveAnimal,
-    onArchiveAnimal,
+    onAnimalChanged,
     onAddMedicalRecord,
     onAddAppointment,
     onAddAdoptionRecord
 }) {
+    const canAddRecords = !animal.archivedAt;
     const [activeTab, setActiveTab] = useState('Overview');
-    const [showEditForm, setShowEditForm] = useState(false);
+    const save = useAction();
     const [showMedicalForm, setShowMedicalForm] = useState(false);
     const [showAppointmentForm, setShowAppointmentForm] = useState(false);
 
-    const [animalForm, setAnimalForm] = useState({
-        name: animal.name,
-        species: animal.species,
-        breed: animal.breed,
-        age: animal.age,
-        gender: animal.gender,
-        size: animal.size,
-        image: animal.image || '',
-        status: animal.status
-    });
+    const [form, setForm] = useState(null);
 
     const [medicalForm, setMedicalForm] = useState({
         date: '',
@@ -60,7 +56,7 @@ function AdminAnimalProfile({
     function handleAnimalChange(event) {
         const { name, value } = event.target;
 
-        setAnimalForm((previous) => ({
+        setForm((previous) => ({
             ...previous,
             [name]: value
         }));
@@ -68,13 +64,14 @@ function AdminAnimalProfile({
 
     function handleSaveAnimal(event) {
         event.preventDefault();
-
-        onSaveAnimal({
-            ...animal,
-            ...animalForm
+        save.run(async () => {
+            const payload = animalPayload(form, animal);
+            if (Object.keys(payload).length) {
+                await accountApi.saveAnimal(payload, animal.id);
+                onAnimalChanged();
+            }
+            setForm(null);
         });
-
-        setShowEditForm(false);
     }
 
     function handleMedicalChange(event) {
@@ -88,6 +85,7 @@ function AdminAnimalProfile({
 
     function handleMedicalSubmit(event) {
         event.preventDefault();
+        if (!canAddRecords) return;
 
         onAddMedicalRecord({
             ...medicalForm,
@@ -117,6 +115,7 @@ function AdminAnimalProfile({
 
     function handleAppointmentSubmit(event) {
         event.preventDefault();
+        if (!canAddRecords) return;
 
         onAddAppointment({
             ...appointmentForm,
@@ -147,18 +146,13 @@ function AdminAnimalProfile({
 
     function handleAdoptionSubmit(event) {
         event.preventDefault();
+        if (!canAddRecords) return;
 
         onAddAdoptionRecord({
             ...adoptionForm,
             id: Date.now(),
             animalId: animal.id,
             applicationId: adoptionForm.applicationId || null
-        });
-
-        // Update the animal's adoption status.
-        onSaveAnimal({
-            ...animal,
-            status: 'Adopted'
         });
 
         setAdoptionForm({
@@ -169,15 +163,6 @@ function AdminAnimalProfile({
         });
 
         setShowAdoptionForm(false);
-    }
-
-    function handleArchive() {
-        const action = animal.archived ? 'restore' : 'archive';
-
-        if (window.confirm(`Are you sure you want to ${action} ${animal.name}?`)) {
-            onArchiveAnimal(animal.id);
-            onNavigate('admin-animals');
-        }
     }
 
     const tabs = [
@@ -201,23 +186,20 @@ function AdminAnimalProfile({
                 <div className="profile-header-actions">
                     <button
                         className="profile-edit-button"
-                        onClick={() => setShowEditForm(!showEditForm)}
+                        disabled={save.pending}
+                        onClick={() => { save.setError(''); setForm(form ? null : animalForm(animal)); }}
                     >
-                        {showEditForm ? 'Cancel Editing' : 'Edit Animal'}
+                        {form ? 'Cancel Editing' : 'Edit Animal'}
                     </button>
 
-                    <button
-                        className="profile-archive-button"
-                        onClick={handleArchive}
-                    >
-                        {animal.archived ? 'Restore Animal' : 'Archive Animal'}
-                    </button>
+                    <ArchiveAnimal className="profile-archive-button" animal={animal} includeAnimal
+                        onChanged={() => onNavigate('admin-animals')} />
                 </div>
             </header>
 
             <section className="animal-profile-banner">
-                {animal.image ? (
-                    <img src={animal.image} alt={animal.name} />
+                {animal.photoUrl ? (
+                    <img src={animal.photoUrl} alt={animal.name} referrerPolicy="no-referrer" />
                 ) : (
                     <div className="profile-image-placeholder">
                         No Image
@@ -228,8 +210,8 @@ function AdminAnimalProfile({
                     <span className="profile-eyebrow">ANIMAL PROFILE</span>
                     <h1>{animal.name}</h1>
                     <p>{animal.breed} · {animal.species}</p>
-                    <span className={`profile-status ${animal.status.toLowerCase()}`}>
-                        {animal.status}
+                    <span className={`profile-status ${animal.adoptionStatus.toLowerCase()}`}>
+                        {animal.adoptionStatus}
                     </span>
                 </div>
 
@@ -251,112 +233,27 @@ function AdminAnimalProfile({
                 ))}
             </section>
 
-            {showEditForm && (
+            {form && (
                 <section className="profile-content-card">
                     <h2>Edit Animal Information</h2>
 
                     <form onSubmit={handleSaveAnimal}>
-                        <div className="profile-form-grid">
-                            <div>
-                                <label>Animal Name</label>
-                                <input
-                                    name="name"
-                                    value={animalForm.name}
-                                    onChange={handleAnimalChange}
-                                    required
-                                />
+                        <fieldset className="animal-edit-fields" disabled={save.pending}>
+                            <div className="profile-form-grid">
+                                <AnimalFields values={form} onChange={handleAnimalChange} />
                             </div>
-
-                            <div>
-                                <label>Species</label>
-                                <select
-                                    name="species"
-                                    value={animalForm.species}
-                                    onChange={handleAnimalChange}
-                                >
-                                    <option>Dog</option>
-                                    <option>Cat</option>
-                                    <option>Other</option>
-                                </select>
-                            </div>
-
-                            <div>
-                                <label>Breed</label>
-                                <input
-                                    name="breed"
-                                    value={animalForm.breed}
-                                    onChange={handleAnimalChange}
-                                    required
-                                />
-                            </div>
-
-                            <div>
-                                <label>Age</label>
-                                <input
-                                    name="age"
-                                    value={animalForm.age}
-                                    onChange={handleAnimalChange}
-                                    required
-                                />
-                            </div>
-
-                            <div>
-                                <label>Gender</label>
-                                <select
-                                    name="gender"
-                                    value={animalForm.gender}
-                                    onChange={handleAnimalChange}
-                                >
-                                    <option>Male</option>
-                                    <option>Female</option>
-                                </select>
-                            </div>
-
-                            <div>
-                                <label>Size</label>
-                                <select
-                                    name="size"
-                                    value={animalForm.size}
-                                    onChange={handleAnimalChange}
-                                >
-                                    <option>Small</option>
-                                    <option>Medium</option>
-                                    <option>Large</option>
-                                </select>
-                            </div>
-
-                            <div>
-                                <label>Adoption Status</label>
-                                <select
-                                    name="status"
-                                    value={animalForm.status}
-                                    onChange={handleAnimalChange}
-                                >
-                                    <option>Available</option>
-                                    <option>Pending</option>
-                                    <option>Adopted</option>
-                                </select>
-                            </div>
-
-                            <div>
-                                <label>Image URL</label>
-                                <input
-                                    name="image"
-                                    value={animalForm.image}
-                                    onChange={handleAnimalChange}
-                                    placeholder="Paste an image URL"
-                                />
-                            </div>
-                        </div>
+                        </fieldset>
+                        {save.error && <p role="alert">{save.error}</p>}
 
                         <div className="profile-form-actions">
                             <button
                                 type="button"
-                                onClick={() => setShowEditForm(false)}
+                                disabled={save.pending}
+                                onClick={() => setForm(null)}
                             >
                                 Cancel
                             </button>
-                            <button type="submit">Save Changes</button>
+                            <button type="submit" disabled={save.pending}>{save.pending ? 'Saving…' : 'Save Changes'}</button>
                         </div>
                     </form>
                 </section>
@@ -377,7 +274,7 @@ function AdminAnimalProfile({
                         </div>
                         <div>
                             <span>Age</span>
-                            <strong>{animal.age}</strong>
+                            <strong>{formatAge(animal.age)}</strong>
                         </div>
                         <div>
                             <span>Gender</span>
@@ -389,14 +286,16 @@ function AdminAnimalProfile({
                         </div>
                         <div>
                             <span>Adoption Status</span>
-                            <strong>{animal.status}</strong>
+                            <strong>{animal.adoptionStatus}</strong>
                         </div>
                         <div>
                             <span>Record Status</span>
-                            <strong>{animal.archived ? 'Archived' : 'Active'}</strong>
+                            <strong>{animal.archivedAt ? 'Archived' : 'Active'}</strong>
                         </div>
                     </div>
 
+                    {animal.description && <p>{animal.description}</p>}
+                    {animal.archivedAt && <p><strong>Archive reason:</strong> {animal.archiveReason}</p>}
                     <h2 className="profile-overview-subheading">Record Summary</h2>
 
                     <div className="profile-summary-grid">
@@ -424,12 +323,14 @@ function AdminAnimalProfile({
                             <p>Medical history and treatments for {animal.name}.</p>
                         </div>
 
-                        <button onClick={() => setShowMedicalForm(!showMedicalForm)}>
-                            {showMedicalForm ? 'Cancel' : '+ Add Record'}
-                        </button>
+                        {canAddRecords && (
+                            <button onClick={() => setShowMedicalForm(!showMedicalForm)}>
+                                {showMedicalForm ? 'Cancel' : '+ Add Record'}
+                            </button>
+                        )}
                     </div>
 
-                    {showMedicalForm && (
+                    {canAddRecords && showMedicalForm && (
                         <form className="profile-entry-form" onSubmit={handleMedicalSubmit}>
                             <div className="profile-form-grid">
                                 <div>
@@ -515,12 +416,14 @@ function AdminAnimalProfile({
                             <p>Scheduled and previous appointments for {animal.name}.</p>
                         </div>
 
-                        <button onClick={() => setShowAppointmentForm(!showAppointmentForm)}>
-                            {showAppointmentForm ? 'Cancel' : '+ Add Appointment'}
-                        </button>
+                        {canAddRecords && (
+                            <button onClick={() => setShowAppointmentForm(!showAppointmentForm)}>
+                                {showAppointmentForm ? 'Cancel' : '+ Add Appointment'}
+                            </button>
+                        )}
                     </div>
 
-                    {showAppointmentForm && (
+                    {canAddRecords && showAppointmentForm && (
                         <form className="profile-entry-form" onSubmit={handleAppointmentSubmit}>
                             <div className="profile-form-grid">
                                 <div>
@@ -627,17 +530,17 @@ function AdminAnimalProfile({
                     <div className="profile-section-heading">
                         <div>
                             <h2>Adoption History</h2>
-                            <p>Completed adoptions for {animal.name}.</p>
+                            <p>Demo records for {animal.name}. The adoption workflow is pending.</p>
                         </div>
 
-                        <button
-                            onClick={() => setShowAdoptionForm(!showAdoptionForm)}
-                        >
-                            {showAdoptionForm ? 'Cancel' : '+ Record Adoption'}
-                        </button>
+                        {canAddRecords && (
+                            <button onClick={() => setShowAdoptionForm(!showAdoptionForm)}>
+                                {showAdoptionForm ? 'Cancel' : '+ Record Adoption'}
+                            </button>
+                        )}
                     </div>
 
-                    {showAdoptionForm && (
+                    {canAddRecords && showAdoptionForm && (
                         <form
                             className="profile-entry-form"
                             onSubmit={handleAdoptionSubmit}
