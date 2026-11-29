@@ -6,6 +6,7 @@ import { createDatabase } from '../src/database.js';
 import { startHttpServer } from '../src/http-server.js';
 import { assertReservationConflict, IntegrationDatabase, rejects } from './database.js';
 import { expectedPrimaryKeys, expectedSrsColumns, srsForeignKeys } from './srs.js';
+import { registerAuthenticationTests } from './authentication.js';
 
 const db = new IntegrationDatabase();
 const unique = '23505';
@@ -301,3 +302,5 @@ test('21 reset tokens expire after 30 minutes and only accept use within their l
     ${rejects('UPDATE password_reset_tokens SET used_at = expires_at', constraint, 'password_reset_tokens_validity_check')}
   `), 't\nt');
 });
+
+registerAuthenticationTests(db);

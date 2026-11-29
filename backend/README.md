@@ -1,6 +1,6 @@
 # ASMS backend
 
-Phase 2B.1 connects the Express runtime to the Phase 1 PostgreSQL foundation. It adds API middleware and a database readiness probe. Authentication and business routes are pending. See the [requirements traceability matrix](REQUIREMENTS.md) and [module plan](src/modules/README.md).
+Phase 2B.2 adds authentication, authorization, profile management, and internal accounts to the existing Express runtime. See the [authentication API and module documentation](src/modules/README.md) and [requirements traceability matrix](REQUIREMENTS.md).
 
 ## Prerequisites
 
@@ -20,7 +20,7 @@ npm.cmd run prisma:generate
 
 `check` verifies JavaScript syntax and the Prisma schema, then runs the database-independent tests. Prisma CLI, Client, and the PostgreSQL adapter are pinned to 7.10.1. Client generation requires no database connection. The generated TypeScript client lives in `generated/prisma`, which is ignored by Git. Run `prisma:generate` after installing dependencies and after approved schema changes. The runtime and PostgreSQL test scripts use Node's type stripping to import the generated client.
 
-Run `npm.cmd run dev` for watch mode or `npm.cmd start` for a normal start. Both read `backend/.env` when present. The default listen address is `127.0.0.1:3000`. With the server running, check it from another shell.
+Run `npm.cmd run dev` for watch mode or `npm.cmd start` for a normal start. Both read `backend/.env` when present. The default listen address is `127.0.0.1:3000`. A configured database requires valid authentication settings at startup. Set `SESSION_SECRET`, `APP_PUBLIC_URL`, and `CORS_ALLOWED_ORIGINS` as described below. With the server running, check it from another shell.
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:3000/api/v1/health
@@ -56,36 +56,14 @@ npm.cmd run db:verify
 
 Review the reported host, port, database, and schema. With the template defaults these are `127.0.0.1`, `5432`, `asms`, and `public`. The verifier, Prisma CLI, and API runtime share the database configuration and reject conflicting inherited `DATABASE_URL`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, or `POSTGRES_PORT` values. If a conflict is reported, unset the named variable in the current shell and rerun the verifier. The verifier prints the target without credentials and makes no connection.
 
-For the existing Phase 1 database, start the Compose service if it is stopped, run `npm.cmd run db:verify`, and use `npx.cmd --no-install prisma migrate status` to check the applied history. Phase 2B.1 requires no migration. The deployment sequence below is for a fresh local database that still needs the approved initial migration. Stop if any step fails and repeat the verifier immediately before deploying.
+For the existing Phase 1 database, start the Compose service if it is stopped. Use `npx.cmd --no-install prisma migrate status` to check the applied history. Before approval, expect `20261123000000_init` applied and `20261128000000_authentication` pending. Use the isolated suite for migration review.
 
-```powershell
-docker compose --env-file .env -f compose.yaml config --quiet
-if ($LASTEXITCODE -ne 0) { throw 'Invalid Compose configuration.' }
-docker compose --env-file .env -f compose.yaml up -d --wait postgres
-if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL did not become ready.' }
-npm.cmd run db:verify
-if ($LASTEXITCODE -ne 0) { throw 'Database target verification failed.' }
-npx.cmd --no-install prisma migrate deploy
-if ($LASTEXITCODE -ne 0) { throw 'Migration failed.' }
-npx.cmd --no-install prisma migrate status
-npm.cmd run prisma:generate
-npm.cmd run dev
-```
+### Applying the authentication migration after approval
 
-On macOS or Linux, use this sequence after review:
-
-```sh
-[ -f .env ] || cp .env.example .env
-# Edit .env locally before continuing.
-npm run db:verify &&
-docker compose --env-file .env -f compose.yaml config --quiet &&
-docker compose --env-file .env -f compose.yaml up -d --wait postgres &&
-npm run db:verify &&
-npx --no-install prisma migrate deploy &&
-npx --no-install prisma migrate status &&
-npm run prisma:generate &&
-npm run dev
-```
+1. Review [the migration SQL](prisma/migrations/20261128000000_authentication/migration.sql), then run the validation, generation, and isolated integration commands below. The migration aborts if existing email addresses collide after normalization or an internal account lacks a Staff row. Resolve those cases explicitly before deployment.
+2. Back up the intended database and pause the API during deployment. Run `npm.cmd run db:verify` and confirm the intended host, port, database, and schema. Run `npx.cmd --no-install prisma migrate status` and confirm the expected migration history. A pending migration produces a nonzero status before deployment.
+3. Run `npx.cmd --no-install prisma migrate deploy`. Stop on error and review the reported migration state before retrying. Run `npx.cmd --no-install prisma migrate status` again and confirm both migrations are applied. Run `npm.cmd run prisma:generate`.
+4. Add the authentication settings to the existing private `.env` while preserving its database settings. Start the API and verify `/api/v1/health` and `/api/v1/ready`. Provision the first Administrator only as a separately authorized operational step.
 
 The migration uses PostgreSQL's `btree_gist` extension. The local Compose database user can install it. On any later managed environment, arrange extension access before applying the migration. The frontend can be started independently by its owner.
 
@@ -102,9 +80,9 @@ npm.cmd audit
 
 Select a local Docker context before running the suite and unset `DOCKER_HOST` if set. The runner accepts Windows Docker Desktop's local engine pipes, standard Docker Engine sockets on Linux (including the current user's rootless socket), and Docker Desktop's standard Unix sockets on macOS and Linux. Remote contexts, TCP Docker endpoints, and unrecognized sockets are rejected. The selected context is checked and the resolved local endpoint is pinned for the run.
 
-The runner checks the ASMS container identity, Compose labels, IPv4 loopback binding, configured host port, and PostgreSQL major version. It creates a fresh `asms_integration_<random hex>` database from `template0` through the container socket, then verifies the isolated database and cluster identity over TCP before applying the existing migration with the isolated [Prisma test configuration](integration/prisma.config.mjs). It uses the `postgres` maintenance database for test database creation and cleanup. Test statements run only against the generated database. The runner drops it and verifies its removal. It prints the isolated target and test results without credentials. It requires local Docker access and a PostgreSQL role that can create databases in the ASMS instance.
+The runner checks the ASMS container identity, Compose labels, IPv4 loopback binding, configured host port, and PostgreSQL major version. It creates a fresh `asms_integration_<random hex>` database from `template0` through the container socket, then verifies the isolated database and cluster identity over TCP before applying both migrations with the isolated [Prisma test configuration](integration/prisma.config.mjs). It uses the `postgres` maintenance database for test database creation and cleanup. Test statements run only against the generated database. The runner drops it and verifies its removal. It prints the isolated target and test results without credentials. It requires local Docker access and a PostgreSQL role that can create databases in the ASMS instance.
 
-The suite checks the SRS catalog mappings and exercises constraints through PostgreSQL, including two competing reservation transactions. It also verifies an HTTP readiness response and a Prisma model query against the verified isolated database. The ordinary `npm.cmd test` command remains independent of PostgreSQL and Docker.
+The suite checks SRS catalog mappings, database constraints, HTTP readiness, and authentication and account workflows. Authentication tests use fake email delivery or Nodemailer's non-delivering JSON transport. The ordinary `npm.cmd test` command is independent of PostgreSQL and Docker.
 
 ## Schema scope
 
@@ -130,9 +108,14 @@ Implement the following in a later API phase. Serialize transitions for the same
 
 For cancellation, check `animals.archived_at` and the current `animals.adoption_status` under the same lock. Preserve an explicit restriction such as `Fostered`, `Unavailable`, or `Adopted`. For an archived animal without another restrictive status, the proposed fallback is `Unavailable`, which clears the reservation without reopening availability. Confirm any additional restrictions before implementing the API. The current schema does not define an automatic availability hold based on medical records or appointments.
 
-## Authentication design for the next increment
+## Authentication settings and initial Administrator
 
-The existing `sessions`, `password_reset_tokens`, and `audit_logs` tables provide starting points for authentication. The [module plan](src/modules/README.md) records the approved policy and the schema decisions that need separate review. SMTP and session settings in `.env.example` are reserved for that increment.
+- Generate a 32-byte hexadecimal `SESSION_SECRET` in a private terminal and place it in the existing `.env`. The command is in [the configuration template](.env.example). The secret signs CSRF tokens. Rotating it invalidates outstanding CSRF tokens, which clients can refresh.
+- Set `APP_PUBLIC_URL` to the exact browser-facing origin and include it in `CORS_ALLOWED_ORIGINS`. Production requires an HTTPS origin. For local development, use the same hostname on both the Vite and API URLs or use a same-origin Vite proxy so SameSite cookies work.
+- The default `MAIL_MODE=local` sends to a loopback SMTP capture server at `127.0.0.1:1025`, such as a locally configured Mailpit instance. Disable relay and forwarding in the capture server. To use a real mail service in production, set `MAIL_MODE=smtp` and the `SMTP_*` settings with implicit TLS or required STARTTLS. `EMPLOYEE_ACTIVATION_HOURS` defaults to 24 and accepts integers from 1 through 168.
+- After migration review, run `npm.cmd run db:verify`, confirm the target, then run `npm.cmd run admin:initialize` in an interactive terminal for first-time setup. The CLI prompts twice with hidden password input. It atomically creates the Administrator, Staff record, and audit event. It refuses arguments or piped input and refuses to initialize if any Administrator exists.
+
+See the [endpoint inventory, cookies, CSRF examples, and role matrix](src/modules/README.md).
 
 ## Decisions for review
 

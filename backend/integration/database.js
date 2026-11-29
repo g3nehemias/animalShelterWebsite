@@ -157,8 +157,10 @@ export class IntegrationDatabase {
     console.log(`Verified isolated target 127.0.0.1:${port}/${this.#database} (public).`);
     requireSuccess(await run(process.execPath,
       [prisma, 'migrate', 'deploy', '--config', 'integration/prisma.config.mjs'], undefined, options), 'Isolated Prisma migration');
-    assert.equal(await this.query('SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;'),
-      '20261123000000_init');
+    assert.deepEqual((await this.query(`
+      SELECT migration_name FROM "_prisma_migrations"
+        WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name;
+    `)).split(/\r?\n/), ['20261123000000_init', '20261128000000_authentication']);
     url.pathname = `/${this.#database}`;
     this.#runtimeConfiguration = {
       url: url.href,

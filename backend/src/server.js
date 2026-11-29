@@ -3,14 +3,22 @@ import { readBackendEnv, resolveDatabaseConfig } from './database-config.js';
 import { createDatabase } from './database.js';
 import { startHttpServer } from './http-server.js';
 import { resolveRuntimeConfig } from './runtime-config.js';
+import { resolveAccountConfig } from './modules/account-config.js';
+import { createAccountMailer } from './modules/account-mail.js';
+import { createAccountRoutes } from './modules/account-routes.js';
+import { pruneExpired } from './modules/sessions.js';
+import { minute } from './modules/tokens.js';
 
 async function main() {
   let config;
   let databaseConfig;
+  let accountConfig;
   try {
     const fileEnv = readBackendEnv();
-    config = resolveRuntimeConfig({ ...fileEnv, ...process.env });
+    const env = { ...fileEnv, ...process.env };
+    config = resolveRuntimeConfig(env);
     databaseConfig = resolveDatabaseConfig(fileEnv, process.env);
+    if (databaseConfig) accountConfig = resolveAccountConfig(env, config.allowedOrigins);
   } catch (error) {
     // These validators emit fixed guidance and never include setting values.
     console.error({ event: 'invalid_runtime_configuration', message: error.message });
@@ -19,11 +27,18 @@ async function main() {
   }
 
   const database = databaseConfig && createDatabase(databaseConfig);
-  const app = createApp({ allowedOrigins: config.allowedOrigins, checkDatabase: database?.check });
+  const routes = database && createAccountRoutes({
+    db: database.client, config: accountConfig, mailer: createAccountMailer(accountConfig, console)
+  });
+  const app = createApp({ allowedOrigins: config.allowedOrigins, checkDatabase: database?.check, routes });
   const runtime = await startHttpServer({ app, host: config.host, port: config.port, database });
+  const cleanup = database && setInterval(() => {
+    pruneExpired(database.client, new Date()).catch(() => console.error({ event: 'account_cleanup_failed' }));
+  }, 15 * minute).unref();
   console.info({ event: 'http_listening', port: config.port });
 
   function shutdown() {
+    clearInterval(cleanup);
     runtime.close().catch(() => {
       console.error({ event: 'shutdown_failed' });
       process.exitCode = 1;

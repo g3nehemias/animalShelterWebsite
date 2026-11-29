@@ -1,18 +1,108 @@
-# Authentication and account module boundaries
+# ASMS authentication API
 
-Pass the shared Prisma Client to feature modules at composition time. Use the shared HTTP validation and response helpers in routes. Keep transaction boundaries in services so HTTP requests and provisioning commands can share business rules.
+All routes below use the `/api/v1` prefix. Successful responses return `{"success":true,"data":...}`. Errors return `{"success":false,"error":{"code":"ERROR_CODE","message":"Human-readable message."}}`. Account responses use `Cache-Control: no-store`. Write requests require the approved browser `Origin` and a valid `X-CSRF-Token`. JSON objects reject unknown fields.
 
-| Planned module | Responsibility and approved behavior |
-| --- | --- |
-| `auth/` | Register Adopters server-side, verify 12–128 character passwords with Argon2id, and apply IP rate limits. Restrict the account for 15 minutes after five failed login attempts within 15 minutes. Handle counters atomically and provide generic login failures. |
-| `sessions/` | Store a digest of each random opaque session ID in PostgreSQL. Rotate the identifier at login, enforce 30 minutes of inactivity and a 24-hour absolute lifetime, and revoke sessions on logout, password reset, role change, or deactivation. Use HttpOnly cookies with SameSite=Lax and Secure in production. Implement CSRF checks on state-changing requests. |
-| `authorization/` | Enforce `Adopter`, `Staff`, `Manager`, and `Administrator` permissions at the API and apply ownership checks. Require a linked Staff row for every internal account. Evaluate veterinarian eligibility independently of account role. |
-| `users/` | Own profile updates and Administrator-controlled employee provisioning. Provide a local command for secure first-Administrator provisioning without accepting a password as a command-line argument. Create the User and required Staff row atomically. |
-| `password-recovery/` | Generate random reset tokens, store only their digests, and use the existing 30-minute expiry. Return a generic request response. Atomically consume the token once, change the password, and revoke existing sessions. Deliver reset instructions through configured SMTP. |
-| `audit/` | Record significant actions with actor, entity, and time in the same transaction as the change. Allowlist change fields. Exclude password hashes, credentials, cookies, session identifiers, and reset tokens. |
+## Endpoints
 
-## Schema decisions for approval
+| Method and path | Input and access | Successful response |
+| --- | --- | --- |
+| `GET /auth/csrf` | Public. Include existing cookies. | 200 with `{csrfToken}` and an HTTP-only CSRF context cookie. |
+| `POST /auth/register` | Public. `{firstName,lastName,email,phone,password}`. | 201 with `{user}`. The account is an Adopter. Sign in separately. |
+| `POST /auth/login` | Public. `{email,password}`. | 200 with `{user}` and a new session cookie. |
+| `POST /auth/logout` | Public with CSRF in the browser's current context. Empty body. | 200 with `{}`. Revokes the presented session and clears its cookie. |
+| `POST /auth/session/activity` | Signed in. Empty body. Call only in response to user interaction. | 200 with `{}`. Updates the server-side inactivity deadline. |
+| `POST /auth/password-reset/request` | Public. `{email}`. | 202 with `{}` for known, unknown, and inactive accounts. |
+| `POST /auth/password-reset/confirm` | Public. `{token,password}`. | 200 with `{}`. Consumes the token, changes the password, revokes account sessions, and clears the browser's session cookie. |
+| `POST /auth/activation/confirm` | Public. `{token,password}`. | 200 with `{}`. Activates the internal account. Sign in separately. |
+| `GET /me` | Signed in. | 200 with `{user}` reflecting the current role, profile, and Staff record. |
+| `PATCH /me` | Signed in. Any of `firstName`, `lastName`, `phone`, `address`, `city`, `state`, `zipCode`. Address fields may be null. | 200 with `{user}`. Email changes are deferred until there is current-password and new-email verification. |
+| `GET /staff/users` | Administrator. Optional `page` (default 1) and `limit` (default 25, maximum 100). | 200 with `{items,page,limit,total}`. Lists internal accounts in ID order. |
+| `POST /staff/users` | Administrator. `{firstName,lastName,email,phone,role,position,isVeterinarian?}`. Internal role only. | 201 with `{user,delivery}`. Creates a pending account and attempts delivery. |
+| `GET /staff/users/:userId` | Administrator. Positive integer ID for an internal account. | 200 with `{user}`. |
+| `PATCH /staff/users/:userId` | Administrator. Any of `firstName`, `lastName`, `phone`, `role`, `position`, `employmentStatus`, `isVeterinarian`, `accountStatus`. | 200 with `{user}`. Security-sensitive changes revoke existing sessions. |
+| `POST /staff/users/:userId/activation/resend` | Administrator. Pending internal account with active employment. | 202 with `{delivery}`. Revokes the previous unused activation link and issues a fresh one. |
 
-- Add an explicit creation timestamp to sessions for the absolute lifetime, with a policy for existing rows. The current table has `lastActivityAt` and JSON data. An explicit column makes expiry queryable and easier to verify.
-- Choose durable account lockout storage that can enforce both 15-minute windows across processes. One option is indexed failed-attempt timestamps by user plus a restriction deadline, with updates serialized per account. The current schema has no dedicated storage for this policy. Choose an IP limiter store when the deployment topology is known.
-- Enforce the linked Staff rule transactionally during provisioning and role changes. The existing unique foreign key limits a user to one Staff row. Review whether to enforce the internal-role requirement at the database level as well.
+`delivery` is `sent` when SMTP accepted the message and `failed` when the attempt failed. The account persists on delivery failure. Use the resend endpoint after correcting delivery. Employment status is `Active` or `Inactive`. Account status is `PendingActivation`, `Active`, or `Inactive`. Pending users must set their own passwords using a valid activation token. There is no destructive account deletion endpoint. Security fields and credentials are excluded from user responses.
+
+A representative registration request and response are below. All example data are fictional.
+
+```json
+{
+  "firstName": "Jamie",
+  "lastName": "Parker",
+  "email": "jamie@example.invalid",
+  "phone": "555-123-4567",
+  "password": "example password phrase"
+}
+```
+
+```json
+{
+  "success": true,
+  "data": {
+    "user": {
+      "id": 123,
+      "fullName": "Jamie Parker",
+      "firstName": "Jamie",
+      "lastName": "Parker",
+      "email": "jamie@example.invalid",
+      "phone": "555-123-4567",
+      "role": "Adopter",
+      "accountStatus": "Active",
+      "address": null,
+      "city": null,
+      "state": null,
+      "zipCode": null,
+      "staff": null
+    }
+  }
+}
+```
+
+```json
+{"success":false,"error":{"code":"INVALID_CREDENTIALS","message":"Email or password is incorrect."}}
+```
+
+Typical errors include 400 `VALIDATION_ERROR` or `INVALID_TOKEN`, 401 `INVALID_CREDENTIALS` or `AUTHENTICATION_REQUIRED`, 403 `ORIGIN_NOT_ALLOWED`, `CSRF_INVALID`, or `FORBIDDEN`, 404 `USER_NOT_FOUND`, 409 `EMAIL_UNAVAILABLE`, `ACTIVATION_UNAVAILABLE`, or `LAST_ADMINISTRATOR`, and 429 `RATE_LIMITED`. An account login restriction returns the generic 401 login response.
+
+## React and cookie integration
+
+Use `credentials: 'include'` for all account calls and keep the CSRF token in memory. The browser sends the configured origin on writes. After a login, logout, or password reset, fetch a fresh CSRF token before the next write because the token is bound to the browser's current session context.
+
+```js
+const api = '/api/v1'; // Same-origin proxy. An approved same-site API base also works.
+const csrf = await fetch(api + '/auth/csrf', { credentials: 'include' });
+const { data: { csrfToken } } = await csrf.json();
+const response = await fetch(api + '/auth/login', {
+  method: 'POST',
+  credentials: 'include',
+  headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+  body: JSON.stringify({ email, password })
+});
+```
+
+The authentication cookie is `HttpOnly`, `SameSite=Lax`, and scoped to `/` without a Domain attribute. Production cookies also use `Secure` and the `__Host-` prefix. The cookie lasts up to 24 hours. PostgreSQL rejects the session at 30 minutes of inactivity or at 24 hours after creation, whichever comes first. Background reads such as `GET /me` never extend it. Send a debounced activity request after actual interaction if the user needs to keep an active session. The API cannot distinguish a real interaction from a client that deliberately calls the activity endpoint. The server prunes expired sessions and account tokens every 15 minutes, while request-time checks enforce expiry immediately.
+
+CSRF tokens have a signed 30-minute lifetime and are bound to an HTTP-only browser nonce and the presented session digest or anonymous context. Refresh after a 403 `CSRF_INVALID`, then retry a write at most once if it is appropriate to retry. The configured origin must be supplied for browser writes even when same-site cookies are present.
+
+Recovery and activation links target `/reset-password#token=...` and `/activate-account#token=...` at `APP_PUBLIC_URL`. Those React pages are pending. When integrating them, read the fragment, remove it from the address bar with history replacement, and send the token in the JSON confirmation body. The fragment keeps it out of HTTP request URLs. In automation use a fake or non-delivering Nodemailer transport. The reset endpoint sends its generic response before starting a best-effort lookup and delivery. If the process stops during that work, the user can request another link.
+
+## Roles and permissions
+
+| Role | Self-service | Shelter operations | Staff schedules and volunteer management | Internal accounts |
+| --- | --- | --- | --- | --- |
+| Adopter | Own profile, session, and recovery | — | — | — |
+| Staff | Own profile, session, and recovery | Yes | — | — |
+| Manager | Own profile, session, and recovery | Yes | Yes | — |
+| Administrator | Own profile, session, and recovery | Yes | Yes | Yes |
+
+Shelter operations, scheduling, volunteer management, and adopter resource grants are available to future routes through middleware. Internal accounts require an existing Staff row and active employment for sign-in and session authorization. Veterinarian eligibility is an independent Staff flag, with active employment required for veterinarian-specific actions. Internal `Admin*` React components represent shared shelter operations. Middleware checks the current account, canonical role, and ownership from the server.
+
+## Implementation boundaries
+
+- `account-routes.js` composes route validation, origin and CSRF checks, session authentication, and permission middleware. The IP limiter uses the direct socket peer and ignores forwarding headers. Its 15-minute buckets allow 40 auth requests and 8 sensitive mail/token requests per peer. A deployment with multiple processes needs a shared limiter store. A reverse proxy requires an explicitly reviewed trusted-IP setup to avoid treating all clients as one peer.
+- `authentication.js` owns registration, sign-in, and token confirmation. Argon2id uses 19 MiB, two passes, and parallelism one. Missing or unusable accounts verify against a decoy hash. Durable account lockout serializes attempts on the User row. Successful login, activation, or password reset clears the account counter. Recovery email requests have a one-minute per-account cooldown.
+- `sessions.js` owns cookie and CSRF handling, live session lookup, rotation, refresh, revocation, and expiry. `authorization.js` exposes role, permission, ownership, and veterinarian checks.
+- `users.js` owns profile updates, Administrator provisioning and internal management. Admin-group writes and initial provisioning serialize on one transaction advisory lock. Writes affecting role, account status, employment status, or veterinarian eligibility revoke affected sessions. The transaction rejects removal of the last usable Administrator.
+- `tokens.js` issues digest-only purpose-scoped links. Resend replaces the unused token of that purpose. A transaction locks the account, consumes the correct unexpired token, changes account state, revokes sessions, and writes the audit event. `account-mail.js` handles rendering and delivery.
+- `audit.js` admits known events, fields, and enum or boolean values. Account changes and their audit records commit together. `20261128000000_authentication` keeps the existing table layout, adds lockout history and session creation time, scopes account tokens by purpose, and enforces normalized emails and linked Staff rows.
