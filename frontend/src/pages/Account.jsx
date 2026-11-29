@@ -1,35 +1,35 @@
-
 import { useState } from 'react';
+import { accountApi } from '../accountApi.js';
+import { phonePattern, profileChanges, profileFields } from '../accountFields.js';
+import { hasPermission } from '../access.js';
+import { useAction } from '../useAction.js';
 import './Account.css';
 
-function Account({ onNavigate }) {
-    const [account, setAccount] = useState({
-        firstName: '',
-        lastName: '',
-        email: '',
-        phone: '',
-        address: '',
-        city: '',
-        state: '',
-        zipCode: ''
-    });
-
-    const [isEditing, setIsEditing] = useState(false);
+function Account({ user, onNavigate, onProfileUpdated, onLogout, logoutPending }) {
+    const [draft, setDraft] = useState(null);
     const [message, setMessage] = useState('');
+    const { run, pending, error, setError } = useAction();
+    const account = draft ?? user;
+    const isEditing = draft !== null;
 
     function handleChange(event) {
         const { name, value } = event.target;
-
-        setAccount({
-            ...account,
-            [name]: value
-        });
+        setDraft((previous) => ({ ...previous, [name]: value }));
     }
 
     function handleSubmit(event) {
         event.preventDefault();
-        setIsEditing(false);
-        setMessage('Account information saved successfully.');
+        run(async () => {
+            const changes = profileChanges(draft, user);
+            if (Object.keys(changes).length === 0) {
+                setMessage('No changes to save.');
+            } else {
+                const { user: updated } = await accountApi.updateProfile(changes);
+                onProfileUpdated(updated);
+                setMessage('Account information saved successfully.');
+            }
+            setDraft(null);
+        });
     }
 
     return (
@@ -41,9 +41,15 @@ function Account({ onNavigate }) {
                 </div>
 
                 <div className="navbar-links">
-                    <button onClick={() => onNavigate('home')}>Home</button>
-                    <button onClick={() => onNavigate('animals')}>Browse Animals</button>
-                    <button onClick={() => onNavigate('applications')}>My Applications</button>
+                    {hasPermission(user, 'dashboard') ? (
+                        <button onClick={() => onNavigate('admin-dashboard')}>Dashboard</button>
+                    ) : (
+                        <>
+                            <button onClick={() => onNavigate('home')}>Home</button>
+                            <button onClick={() => onNavigate('animals')}>Browse Animals</button>
+                            <button onClick={() => onNavigate('applications')}>My Applications</button>
+                        </>
+                    )}
                     <button onClick={() => onNavigate('account')}>Account</button>
                 </div>
             </nav>
@@ -62,47 +68,48 @@ function Account({ onNavigate }) {
 
                         <div className="account-grid">
                             <div className="account-field">
-                                <label>First Name</label>
+                                <label htmlFor="account-firstName">First Name</label>
                                 <input
-                                    name="firstName"
-                                    value={account.firstName}
+                                    id="account-firstName" name="firstName" maxLength={49}
+                                    value={account.firstName ?? ''}
                                     onChange={handleChange}
-                                    disabled={!isEditing}
+                                    disabled={!isEditing || pending}
                                     required
                                 />
                             </div>
 
                             <div className="account-field">
-                                <label>Last Name</label>
+                                <label htmlFor="account-lastName">Last Name</label>
                                 <input
-                                    name="lastName"
-                                    value={account.lastName}
+                                    id="account-lastName" name="lastName" maxLength={49}
+                                    value={account.lastName ?? ''}
                                     onChange={handleChange}
-                                    disabled={!isEditing}
+                                    disabled={!isEditing || pending}
                                     required
                                 />
                             </div>
 
                             <div className="account-field">
-                                <label>Email Address</label>
+                                <label htmlFor="account-email">Email Address</label>
                                 <input
                                     type="email"
-                                    name="email"
-                                    value={account.email}
-                                    onChange={handleChange}
-                                    disabled={!isEditing}
-                                    required
+                                    id="account-email" name="email" maxLength={255}
+                                    value={user.email}
+                                    readOnly
                                 />
                             </div>
 
                             <div className="account-field">
-                                <label>Phone Number</label>
+                                <label htmlFor="account-phone">Phone Number</label>
                                 <input
                                     type="tel"
-                                    name="phone"
-                                    value={account.phone}
+                                    id="account-phone" name="phone" maxLength={20}
+                                    value={account.phone ?? ''}
+                                    pattern={account.phone !== user.phone ? phonePattern : undefined}
+                                    title="Include at least seven digits."
+                                    required={account.phone !== user.phone}
                                     onChange={handleChange}
-                                    disabled={!isEditing}
+                                    disabled={!isEditing || pending}
                                 />
                             </div>
                         </div>
@@ -113,50 +120,49 @@ function Account({ onNavigate }) {
 
                         <div className="account-grid">
                             <div className="account-field full-width">
-                                <label>Street Address</label>
+                                <label htmlFor="account-address">Street Address</label>
                                 <input
-                                    name="address"
-                                    value={account.address}
+                                    id="account-address" name="address" maxLength={200}
+                                    value={account.address ?? ''}
                                     onChange={handleChange}
-                                    disabled={!isEditing}
+                                    disabled={!isEditing || pending}
                                 />
                             </div>
 
                             <div className="account-field">
-                                <label>City</label>
+                                <label htmlFor="account-city">City</label>
                                 <input
-                                    name="city"
-                                    value={account.city}
+                                    id="account-city" name="city" maxLength={100}
+                                    value={account.city ?? ''}
                                     onChange={handleChange}
-                                    disabled={!isEditing}
+                                    disabled={!isEditing || pending}
                                 />
                             </div>
 
                             <div className="account-field">
-                                <label>State</label>
+                                <label htmlFor="account-state">State</label>
                                 <input
-                                    name="state"
-                                    value={account.state}
+                                    id="account-state" name="state" maxLength={100}
+                                    value={account.state ?? ''}
                                     onChange={handleChange}
-                                    disabled={!isEditing}
+                                    disabled={!isEditing || pending}
                                 />
                             </div>
 
                             <div className="account-field">
-                                <label>ZIP Code</label>
+                                <label htmlFor="account-zipCode">ZIP Code</label>
                                 <input
-                                    name="zipCode"
-                                    value={account.zipCode}
+                                    id="account-zipCode" name="zipCode" maxLength={20}
+                                    value={account.zipCode ?? ''}
                                     onChange={handleChange}
-                                    disabled={!isEditing}
+                                    disabled={!isEditing || pending}
                                 />
                             </div>
                         </div>
                     </section>
 
-                    {message && (
-                        <p className="account-message">{message}</p>
-                    )}
+                    {error && <p role="alert">{error}</p>}
+                    {message && <p className="account-message" role="status">{message}</p>}
 
                     <div className="account-actions">
                         {isEditing ? (
@@ -164,16 +170,18 @@ function Account({ onNavigate }) {
                                 <button
                                     type="button"
                                     className="cancel-edit-button"
+                                    disabled={pending}
                                     onClick={() => {
-                                        setIsEditing(false);
+                                        setDraft(null);
+                                        setError('');
                                         setMessage('');
                                     }}
                                 >
                                     Cancel
                                 </button>
 
-                                <button type="submit" className="save-account-button">
-                                    Save Changes
+                                <button type="submit" className="save-account-button" disabled={pending}>
+                                    {pending ? 'Saving…' : 'Save Changes'}
                                 </button>
                             </>
                         ) : (
@@ -181,7 +189,7 @@ function Account({ onNavigate }) {
                                 type="button"
                                 className="edit-account-button"
                                 onClick={() => {
-                                    setIsEditing(true);
+                                    setDraft(profileFields(user));
                                     setMessage('');
                                 }}
                             >
@@ -198,7 +206,8 @@ function Account({ onNavigate }) {
 
                     <button
                         className="logout-button"
-                        onClick={() => onNavigate('login')}
+                        onClick={onLogout}
+                        disabled={logoutPending || pending}
                     >
                         Log Out
                     </button>

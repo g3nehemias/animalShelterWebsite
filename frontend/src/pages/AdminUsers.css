@@ -64,6 +64,39 @@
     color: #315B46;
 }
 
+.users-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.users-form .users-checkbox {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.users-form .users-checkbox input {
+    width: auto;
+}
+
+.users-pagination {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 20px;
+}
+
+.users-form button:disabled,
+.users-actions button:disabled,
+.users-add-button:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
 .users-form label {
     color: #444444;
     font-size: 14px;

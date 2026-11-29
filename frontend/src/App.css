@@ -86,37 +86,23 @@ body {
   caret-color: #315b46;
 }
 
-.form-group input:placeholder {
-  border-color: #999999;
-  opacity: 1;
+.login-card .form-group input:focus-visible {
+  outline: 2px solid #315b46;
+  outline-offset: 2px;
 }
 
 .login-options {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
   gap: 10px;
   margin: 5px 0 22px;
   font-size: 13px;
 }
 
-.remember-option {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: #555;
-}
-
-.login-options a,
-.signup-link a {
-  color: #315b46;
-  text-decoration: none;
-  font-weight: 600;
-}
-
-.login-options a:hover,
-.signup-link a:hover {
-  text-decoration: underline;
+.login-button:disabled {
+  opacity: 0.65;
+  cursor: default;
 }
 
 .login-button {
@@ -208,3 +194,15 @@ body {
   margin: 20px 0;
 }
 
+.session-notice {
+  position: fixed;
+  z-index: 10;
+  right: 1rem;
+  bottom: 1rem;
+  max-width: calc(100% - 2rem);
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: white;
+  color: #222;
+  box-shadow: 0 2px 12px #0003;
+}

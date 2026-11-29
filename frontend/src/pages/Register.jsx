@@ -1,34 +1,22 @@
-import { useState } from 'react';
+import { accountApi } from '../accountApi.js';
+import { phonePattern, validateNewPassword } from '../accountFields.js';
+import { useAction } from '../useAction.js';
 
-function Register({ onBackToLogin }) {
-    const [firstName, setFirstName] = useState('');
-    const [lastName, setLastName] = useState('');
-    const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
-    const [confirmPassword, setConfirmPassword] = useState('');
-    const [message, setMessage] = useState('');
+function Register({ onBackToLogin, onRegistered }) {
+    const { run, pending, error } = useAction();
 
     function handleRegister(event) {
         event.preventDefault();
-
-        if (
-            !firstName || !lastName || !email || !password || !confirmPassword
-        ) {
-            setMessage('Please fill in all fields');
-            return;
-        } 
-
-        if (password.length < 8) {
-            setMessage('Password must be at least 8 character');
-            return;
-        }
-
-        if (password !== confirmPassword) {
-            setMessage ('Passwords do not match');
-            return;
-        }
-
-        setMessage ('Registration form is ready! Backend registration will be connected later');
+        const form = event.currentTarget;
+        const { firstName, lastName, email, phone, password, confirmPassword } = Object.fromEntries(new FormData(form));
+        run(async () => {
+            validateNewPassword(password, confirmPassword);
+            await accountApi.register({
+                firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(), phone: phone.trim(), password
+            });
+            form.reset();
+            onRegistered();
+        });
     }
 
     return (
@@ -49,68 +37,63 @@ function Register({ onBackToLogin }) {
                     <div className="form-group">
                         <label htmlFor="firstName">First Name</label>
                         <input
-                            id="firstName"
+                            id="firstName" name="firstName" autoComplete="given-name" maxLength={49} required
                             type="text"
                             placeholder="Enter your first name"
-                            value={firstName}
-                            onChange={(event) => setFirstName(event.target.value)}
                         />
                     </div>
-
                     <div className="form-group">
                         <label htmlFor="lastName">Last Name</label>
                         <input
-                            id="lastName"
+                            id="lastName" name="lastName" autoComplete="family-name" maxLength={49} required
                             type="text"
                             placeholder="Enter your last name"
-                            value={lastName}
-                            onChange={(event) => setLastName(event.target.value)}
                         />
                     </div>
 
                     <div className="form-group">
                         <label htmlFor="registerEmail">Email Address</label>
                         <input
-                            id="registerEmail"
+                            id="registerEmail" name="email" autoComplete="email" maxLength={255} required
                             type="email"
                             placeholder="Enter your email"
-                            value={email}
-                            onChange={(event) => setEmail(event.target.value)}
                         />
+                    </div>
+
+
+                    <div className="form-group">
+                        <label htmlFor="registerPhone">Phone Number</label>
+                        <input id="registerPhone" name="phone" type="tel" autoComplete="tel" maxLength={20} pattern={phonePattern} title="Include at least seven digits." required />
                     </div>
 
                     <div className="form-group">
                         <label htmlFor="registerPassword">Password</label>
                         <input
-                            id="registerPassword"
+                            id="registerPassword" name="password" autoComplete="new-password" maxLength={256} required
                             type="password"
-                            placeholder="At least 8 characters"
-                            value={password}
-                            onChange={(event) => setPassword(event.target.value)}
+                            placeholder="12 to 128 characters"
                         />
                     </div>
 
                     <div className="form-group">
                         <label htmlFor="confirmPassword">Confirm Password</label>
                         <input
-                        id="confirmPassword"
+                        id="confirmPassword" name="confirmPassword" autoComplete="new-password" maxLength={256} required
                         type="password"
                         placeholder="Re-enter your password"
-                        value={confirmPassword}
-                        onChange={(event) => setConfirmPassword(event.target.value)}
                         />
                     </div>
 
-                    <button type="submit" className="login-button">
-                        Create Account
+                    <button type="submit" className="login-button" disabled={pending}>
+                        {pending ? 'Creating Account…' : 'Create Account'}
                     </button>
 
-                    {message && <p className="login-message">{message}</p>}
+                    {error && <p className="login-message" role="alert">{error}</p>}
                 </form>
 
                 <div className="signup-link">
                     Already have an account?{' '}
-                    <button type="button" className="text-button" onClick={onBackToLogin}>
+                    <button type="button" className="text-button" onClick={onBackToLogin} disabled={pending}>
                         Sign In
                     </button>
                 </div>

@@ -77,6 +77,8 @@ function AdminDashboard({ onNavigate, onLogout, currentUser, hasPermission }) {
                             User Management
                         </button>
                     )}
+
+                    <button className="admin-menu-item" onClick={() => onNavigate('account')}>My Account</button>
                 </nav>
 
                 <button className="admin-logout" onClick={onLogout}>

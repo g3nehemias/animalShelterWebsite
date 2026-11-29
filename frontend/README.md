@@ -1,16 +1,45 @@
-# React + Vite
+# ASMS frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The React frontend uses the [ASMS account API](../backend/src/modules/README.md). Run the frontend commands from `frontend/` with Node.js 22.12+ or Node.js 24.x.
 
-Currently, two official plugins are available:
+## Local development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```powershell
+npm.cmd ci
+npm.cmd run dev
+```
 
-## React Compiler
+Open `http://localhost:5174`. Vite forwards `/api` to `http://127.0.0.1:3000` and preserves the browser's `Origin` header. On the backend, include `http://localhost:5174` in `CORS_ALLOWED_ORIGINS` and use `APP_PUBLIC_URL=http://localhost:5174` for recovery and activation links. Keep `MAIL_MODE=local` and point `MAIL_CAPTURE_PORT` at the existing Mailpit SMTP listener. Mailpit's browser inbox is at `http://localhost:8025` in the current setup. See the [backend setup](../backend/README.md).
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+To target a different same-site API, set `VITE_API_BASE_URL` to the full API base including `/api/v1`, for example `http://localhost:3001/api/v1`. Keep the browser host and API host consistent so the browser can send `SameSite=Lax` cookies. Production hosting can serve the UI and API from one HTTPS origin by forwarding `/api` to the backend and serving `index.html` for client page paths, including `/reset-password` and `/activate-account`.
 
-## Expanding the ESLint configuration
+## Automated checks
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```powershell
+npx.cmd playwright install chromium
+npm.cmd test
+npm.cmd run build
+```
+
+For an existing Microsoft Edge installation, set `$env:ASMS_TEST_BROWSER_CHANNEL = 'msedge'` before running `npm.cmd test` to use it in place of Chromium. Playwright starts Vite on port `4174` and intercepts account API calls with in-memory test fixtures. Backend database and mail behavior are covered by the [isolated PostgreSQL suite](../backend/README.md#postgresql-integration-tests).
+
+### Live authentication checks
+
+With the backend dependencies and Prisma client installed, start the existing local PostgreSQL container and Mailpit. The suite uses the backend's configured `MAIL_CAPTURE_PORT` and Mailpit's HTTP API at `http://127.0.0.1:8025`. From `frontend/` run:
+
+```powershell
+$env:ASMS_TEST_BROWSER_CHANNEL = 'msedge' # Omit if using Playwright Chromium
+npm.cmd run test:live
+```
+
+The live suite uses the verified backend integration runner to create and migrate a disposable database. It generates its own Administrator credentials and launches the real account API and Vite on assigned loopback ports. Playwright makes real account requests through Vite and opens links delivered to Mailpit. The suite compares read-only primary database fingerprints before and after the run, stops its own listeners, and verifies removal of its database and messages.
+
+## Manual browser checks with Mailpit
+
+Run account-changing checks against a disposable local backend and database. Set up a separate checkout with its own backend `.env`, a dedicated PostgreSQL host port, and a distinct Compose project. Run `docker compose -p asms-browser up -d postgres` in that checkout and verify the disposable target with `npm.cmd run db:verify` before applying migrations or initializing a test Administrator. Use backend port `3001` if the primary server is on `3000`, keep `MAIL_MODE=local`, and point this frontend at the disposable API with `$env:VITE_API_BASE_URL = 'http://localhost:3001/api/v1'` before starting Vite.
+
+1. Open `/account` in a fresh browser context and verify that it asks you to sign in. Register an Adopter with a test address such as `adopter@example.invalid`, try an incorrect password, then sign in. Open **Account**, edit contact or address fields, refresh to verify the saved values, and log out. Check that `/account` requires sign-in again.
+2. Select **Forgot password?** and request a link for the test Adopter. Verify the generic confirmation. Open the captured message in Mailpit and follow its link. Verify the fragment disappears from the address bar, set a new password, and sign in with it. Reopening the original link should produce an invalid or expired token response on submission.
+3. Sign in as the test Administrator and open **User Management**. Create a Staff account and a Manager account with test addresses. Check the pending activation status, use **Resend Activation**, and activate through the newest Mailpit message. Refresh the list to verify the account is active. Edit a position or employment status and verify the saved value after refresh.
+4. Use separate browser contexts to check the Staff and Manager dashboards. Both should show shelter operations, only the Manager should see **Staff Schedule**, and direct visits to `/admin-users` should show **Access denied**. Check that the Administrator can open that page.
+5. Stop the disposable API temporarily. Verify the frontend shows an error on session restoration or submission. Restart it and use **Retry session check** or retry the failed action.

@@ -2,6 +2,8 @@
 
 Phase 2B.2 adds authentication, authorization, profile management, and internal accounts to the existing Express runtime. See the [authentication API and module documentation](src/modules/README.md) and [requirements traceability matrix](REQUIREMENTS.md).
 
+Phase 2B.3 connects the React frontend at `http://localhost:5174`. Use that exact origin in `CORS_ALLOWED_ORIGINS` and set `APP_PUBLIC_URL` to it for local Mailpit links. See the [frontend setup and browser checks](../frontend/README.md).
+
 ## Prerequisites
 
 - Node.js 22.12+ on the 22.x line, or Node.js 24.x

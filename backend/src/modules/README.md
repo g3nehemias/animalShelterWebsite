@@ -85,7 +85,7 @@ The authentication cookie is `HttpOnly`, `SameSite=Lax`, and scoped to `/` witho
 
 CSRF tokens have a signed 30-minute lifetime and are bound to an HTTP-only browser nonce and the presented session digest or anonymous context. Refresh after a 403 `CSRF_INVALID`, then retry a write at most once if it is appropriate to retry. The configured origin must be supplied for browser writes even when same-site cookies are present.
 
-Recovery and activation links target `/reset-password#token=...` and `/activate-account#token=...` at `APP_PUBLIC_URL`. Those React pages are pending. When integrating them, read the fragment, remove it from the address bar with history replacement, and send the token in the JSON confirmation body. The fragment keeps it out of HTTP request URLs. In automation use a fake or non-delivering Nodemailer transport. The reset endpoint sends its generic response before starting a best-effort lookup and delivery. If the process stops during that work, the user can request another link.
+Recovery and activation links target `/reset-password#token=...` and `/activate-account#token=...` at `APP_PUBLIC_URL`. The React pages read the fragment, remove it from the address bar with history replacement, and send the token in the JSON confirmation body. The fragment keeps it out of HTTP request URLs. In automation use a fake or non-delivering Nodemailer transport. The reset endpoint sends its generic response before starting a best-effort lookup and delivery. If the process stops during that work, the user can request another link.
 
 ## Roles and permissions
 

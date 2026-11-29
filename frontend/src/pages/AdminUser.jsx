@@ -1,115 +1,142 @@
-
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { accountApi } from '../accountApi.js';
+import { internalRoles } from '../access.js';
+import { phonePattern } from '../accountFields.js';
+import { useAction } from '../useAction.js';
 import './AdminUsers.css';
 
-function AdminUsers({
-    users,
-    onNavigate,
-    onAddUser,
-    onUpdateUser,
-    onDeleteUser,
-    onLogout,
-    currentUser,
-    hasPermission
-}) {
-    const emptyForm = {
-        firstName: '',
-        lastName: '',
-        email: '',
-        phone: '',
-        role: 'Adopter',
-        status: 'Active'
-    };
-    
-    const canManageUsers = hasPermission('users');
+const emptyForm = {
+    firstName: '',
+    lastName: '',
+    email: '',
+    phone: '',
+    position: '',
+    role: 'Staff',
+    isVeterinarian: false,
+    accountStatus: 'PendingActivation',
+    employmentStatus: 'Active'
+};
+
+const statusLabels = { Active: 'Active', Inactive: 'Inactive', PendingActivation: 'Pending activation' };
+const sessionFields = ['role', 'accountStatus', 'employmentStatus', 'isVeterinarian'];
+const formFields = [
+    ['firstName', 'First Name', 49],
+    ['lastName', 'Last Name', 49],
+    ['email', 'Email', 255, 'email'],
+    ['phone', 'Phone', 20, 'tel'],
+    ['position', 'Position', 100]
+];
+
+function editFields(user) {
+    const { firstName, lastName, email, phone, role, accountStatus, staff } = user;
+    const { position, isVeterinarian, employmentStatus } = staff;
+    return { firstName, lastName, email, phone, role, accountStatus, position, isVeterinarian, employmentStatus };
+}
+
+function AdminUsers({ onNavigate, onLogout, currentUser, onSelfUpdated }) {
     const [search, setSearch] = useState('');
     const [roleFilter, setRoleFilter] = useState('All');
-    const [showForm, setShowForm] = useState(false);
+    const [form, setForm] = useState(null);
     const [editingUser, setEditingUser] = useState(null);
-    const [formData, setFormData] = useState(emptyForm);
+    const [page, setPage] = useState(1);
+    const [reload, setReload] = useState(0);
+    const [listing, setListing] = useState(null);
+    const [listError, setListError] = useState('');
+    const [message, setMessage] = useState('');
+    const { run, pending, error, setError } = useAction();
 
+    useEffect(() => {
+        let cancelled = false;
+        accountApi.listInternalUsers(page).then((data) => {
+            if (!cancelled) setListing(data);
+        }).catch((failure) => {
+            if (!cancelled) setListError(failure.message);
+        });
+        return () => { cancelled = true; };
+    }, [page, reload]);
+
+    const users = listing?.items ?? [];
+    const loading = !listing && !listError;
+    const pageCount = listing ? Math.max(1, Math.ceil(listing.total / listing.limit)) : 1;
     const filteredUsers = users.filter((user) => {
-        const fullName = `${user.firstName} ${user.lastName}`;
-
-        const matchesSearch =
-            fullName.toLowerCase().includes(search.toLowerCase()) ||
-            user.email.toLowerCase().includes(search.toLowerCase());
-
-        const matchesRole =
-            roleFilter === 'All' || user.role === roleFilter;
-
-        return matchesSearch && matchesRole;
+        const query = search.trim().toLowerCase();
+        return (roleFilter === 'All' || user.role === roleFilter)
+            && (user.fullName.toLowerCase().includes(query) || user.email.toLowerCase().includes(query));
     });
 
-    if (!canManageUsers) {
-        return null;
+    function loadPage(nextPage) {
+        setListing(null);
+        setListError('');
+        setPage(nextPage);
+        setReload((previous) => previous + 1);
     }
 
     function handleInputChange(event) {
-        const { name, value } = event.target;
-
-        setFormData((previousData) => ({
-            ...previousData,
-            [name]: value
-        }));
+        const { name, value, type, checked } = event.target;
+        setForm((previous) => ({ ...previous, [name]: type === 'checkbox' ? checked : value }));
     }
 
     function handleAddClick() {
+        setError('');
+        setMessage('');
         setEditingUser(null);
-        setFormData(emptyForm);
-        setShowForm(true);
+        setForm(emptyForm);
     }
 
-    function handleEditClick(user) {
-        setEditingUser(user);
-        setFormData({
-            firstName: user.firstName,
-            lastName: user.lastName,
-            email: user.email,
-            phone: user.phone || '',
-            role: user.role,
-            status: user.status
+    function handleEditClick(id) {
+        setMessage('');
+        run(async () => {
+            const { user } = await accountApi.getInternalUser(id);
+            setEditingUser(user);
+            setForm(editFields(user));
         });
-        setShowForm(true);
     }
 
     function handleSubmit(event) {
         event.preventDefault();
-
-        if (!canManageUsers) return;
-
-        const userData = {
-            ...formData,
-            firstName: formData.firstName.trim(),
-            lastName: formData.lastName.trim(),
-            email: formData.email.trim()
-        };
-
-        if (editingUser) {
-            onUpdateUser(editingUser.id, userData);
-        } else {
-            onAddUser({
-                ...userData,
-                id: Date.now()
-            });
-        }
-
-        setFormData(emptyForm);
-        setEditingUser(null);
-        setShowForm(false);
+        setMessage('');
+        run(async () => {
+            if (editingUser) {
+                const before = editFields(editingUser);
+                const changes = Object.fromEntries(
+                    Object.entries(form)
+                        .filter(([key]) => key !== 'email')
+                        .map(([key, value]) => [key, typeof value === 'string' ? value.trim() : value])
+                        .filter(([key, value]) => value !== before[key])
+                );
+                if (Object.keys(changes).length) {
+                    const { user } = await accountApi.updateInternalUser(editingUser.id, changes);
+                    if (user.id === currentUser.id) {
+                        const after = editFields(user);
+                        onSelfUpdated(user, sessionFields.some((key) => before[key] !== after[key]));
+                    }
+                    setMessage('Account updated.');
+                    loadPage(page);
+                } else {
+                    setMessage('No changes to save.');
+                }
+            } else {
+                const { firstName, lastName, email, phone, position, role, isVeterinarian } = form;
+                const { delivery } = await accountApi.createInternalUser({
+                    firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim(),
+                    phone: phone.trim(), position: position.trim(), role, isVeterinarian
+                });
+                setMessage(delivery === 'sent'
+                    ? 'Account created and activation email sent.'
+                    : 'Account created. Activation email delivery failed. You can resend it from the account.');
+                const lastPage = listing ? Math.ceil((listing.total + 1) / listing.limit) : page;
+                loadPage(lastPage);
+            }
+            setForm(null);
+            setEditingUser(null);
+        });
     }
 
-    function handleCancel() {
-        setFormData(emptyForm);
-        setEditingUser(null);
-        setShowForm(false);
-    }
-
-    function handleToggleStatus(user) {
-        if (!canManageUsers) return;
-
-        onUpdateUser(user.id, {
-            status: user.status === 'Active' ? 'Inactive' : 'Active'
+    function handleResend(id) {
+        setMessage('');
+        run(async () => {
+            const { delivery } = await accountApi.resendActivation(id);
+            setMessage(delivery === 'sent' ? 'Activation email sent.' : 'Activation email delivery failed. Try again after mail service is restored.');
         });
     }
 
@@ -187,171 +214,126 @@ function AdminUsers({
                 <header className="admin-header">
                     <div>
                         <h1>User Management</h1>
-                        <p>
-                            Welcome, {currentUser?.firstName || 'User'}.
-                            Manage shelter accounts and permissions.
-                        </p>
+                        <p>Welcome, {currentUser.firstName}. Manage shelter accounts and permissions.</p>
                     </div>
-
-                    <span className="admin-role">{currentUser?.role}</span>
-                    {canManageUsers && (
-                        <button
-                            className="users-add-button"
-                            onClick={handleAddClick}
-                        >
-                            + Add User
-                        </button>
-                    )}
+                    <span className="admin-role">{currentUser.role}</span>
+                    <button className="users-add-button" disabled={pending || !!form} onClick={handleAddClick}>+ Add User</button>
                 </header>
 
-                <section className="users-stats">
-                    <div className="users-stat-card">
-                        <h3>Total Users</h3>
-                        <p>{users.length}</p>
-                    </div>
+                {listing && (
+                    <section className="users-stats">
+                        <div className="users-stat-card"><h3>Total Users</h3><p>{listing.total}</p></div>
+                        <div className="users-stat-card"><h3>Active on This Page</h3><p>{users.filter((user) => user.accountStatus === 'Active').length}</p></div>
+                        <div className="users-stat-card"><h3>Managers on This Page</h3><p>{users.filter((user) => user.role === 'Manager').length}</p></div>
+                    </section>
+                )}
 
-                    <div className="users-stat-card">
-                        <h3>Active Users</h3>
-                        <p>{users.filter((user) => user.status === 'Active').length}</p>
-                    </div>
+                {message && <p role="status">{message}</p>}
+                {error && <p role="alert">{error}</p>}
+                {pending && !form && <p role="status">Working…</p>}
 
-                    <div className="users-stat-card">
-                        <h3>Shelter Managers</h3>
-                        <p>{users.filter((user) => user.role === 'Shelter Manager').length}</p>
-                    </div>
-                </section>
-
-                {canManageUsers && showForm && (
+                {form && (
                     <form className="users-form" onSubmit={handleSubmit}>
                         <h2>{editingUser ? 'Edit User' : 'Add New User'}</h2>
+                        {formFields.map(([name, label, maxLength, type = 'text']) => {
+                            const validatePhone = name === 'phone' && form.phone !== editingUser?.phone;
+                            return (
+                                <div className="users-field" key={name}>
+                                    <label htmlFor={name}>{label}</label>
+                                    <input id={name} name={name} type={type} value={form[name] ?? ''}
+                                        readOnly={name === 'email' && !!editingUser} disabled={pending}
+                                        onChange={handleInputChange} required={name !== 'phone' || validatePhone} maxLength={maxLength}
+                                        pattern={validatePhone ? phonePattern : undefined} />
+                                </div>
+                            );
+                        })}
 
-                        <label>First Name</label>
-                        <input
-                            name="firstName"
-                            value={formData.firstName}
-                            onChange={handleInputChange}
-                            required
-                        />
+                        <div className="users-field">
+                            <label htmlFor="role">Role</label>
+                            <select id="role" name="role" value={form.role} onChange={handleInputChange} disabled={pending}>
+                                {internalRoles.map((role) => <option key={role}>{role}</option>)}
+                            </select>
+                        </div>
 
-                        <label>Last Name</label>
-                        <input
-                            name="lastName"
-                            value={formData.lastName}
-                            onChange={handleInputChange}
-                            required
-                        />
+                        <label className="users-checkbox">
+                            <input name="isVeterinarian" type="checkbox" checked={form.isVeterinarian} onChange={handleInputChange} disabled={pending} />
+                            Veterinarian
+                        </label>
 
-                        <label>Email</label>
-                        <input
-                            type="email"
-                            name="email"
-                            value={formData.email}
-                            onChange={handleInputChange}
-                            required
-                        />
+                        {editingUser && (
+                            <>
+                                <div className="users-field">
+                                    <label htmlFor="accountStatus">Account Status</label>
+                                    <select id="accountStatus" name="accountStatus" value={form.accountStatus} onChange={handleInputChange} disabled={pending}>
+                                        {Object.entries(statusLabels).map(([value, label]) => (
+                                            <option key={value} value={value}
+                                                disabled={value === 'Active' && editingUser.accountStatus === 'PendingActivation'}>{label}</option>
+                                        ))}
+                                    </select>
+                                </div>
 
-                        <label>Phone</label>
-                        <input
-                            type="tel"
-                            name="phone"
-                            value={formData.phone}
-                            onChange={handleInputChange}
-                        />
-
-                        <label>Role</label>
-                        <select
-                            name="role"
-                            value={formData.role}
-                            onChange={handleInputChange}
-                        >
-                            <option value="Admin">Admin</option>
-                            <option value="Shelter Manager">Shelter Manager</option>
-                            <option value="Staff">Staff</option>
-                            <option value="Veterinarian">Veterinarian</option>
-                            <option value="Adopter">Adopter</option>
-                        </select>
-
-                        <label>Account Status</label>
-                        <select
-                            name="status"
-                            value={formData.status}
-                            onChange={handleInputChange}
-                        >
-                            <option value="Active">Active</option>
-                            <option value="Inactive">Inactive</option>
-                        </select>
+                                <div className="users-field">
+                                    <label htmlFor="employmentStatus">Employment Status</label>
+                                    <select id="employmentStatus" name="employmentStatus" value={form.employmentStatus} onChange={handleInputChange} disabled={pending}>
+                                        <option>Active</option>
+                                        <option>Inactive</option>
+                                    </select>
+                                </div>
+                            </>
+                        )}
 
                         <div className="users-form-actions">
-                            <button type="submit">
-                                {editingUser ? 'Save Changes' : 'Add User'}
-                            </button>
-
-                            <button type="button" onClick={handleCancel}>
-                                Cancel
-                            </button>
+                            <button type="submit" disabled={pending}>{pending ? 'Saving…' : editingUser ? 'Save Changes' : 'Add User'}</button>
+                            <button type="button" disabled={pending} onClick={() => {
+                                setForm(null);
+                                setEditingUser(null);
+                                setError('');
+                            }}>Cancel</button>
                         </div>
                     </form>
                 )}
 
                 <section className="users-content">
                     <div className="users-tools">
-                        <input
-                            type="text"
-                            placeholder="Search by name or email..."
-                            value={search}
-                            onChange={(event) => setSearch(event.target.value)}
-                        />
-
-                        <select
-                            value={roleFilter}
-                            onChange={(event) => setRoleFilter(event.target.value)}
-                        >
+                        <input type="search" aria-label="Search this page by name or email" placeholder="Search this page by name or email…" value={search} onChange={(event) => setSearch(event.target.value)} />
+                        <select aria-label="Filter this page by role" value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)}>
                             <option value="All">All Roles</option>
-                            <option value="Admin">Admin</option>
-                            <option value="Shelter Manager">Shelter Manager</option>
-                            <option value="Staff">Staff</option>
-                            <option value="Veterinarian">Veterinarian</option>
-                            <option value="Adopter">Adopter</option>
+                            {internalRoles.map((role) => <option key={role}>{role}</option>)}
                         </select>
                     </div>
 
+                    {loading && <p role="status">Loading users…</p>}
+                    {listError && <p role="alert">{listError}</p>}
                     <div className="users-list">
-                        {filteredUsers.length === 0 ? (
-                            <p className="users-empty">No users found.</p>
-                        ) : (
-                            filteredUsers.map((user) => (
-                                <div className="user-card" key={user.id}>
-                                    <div className="user-info">
-                                        <h3>{user.firstName} {user.lastName}</h3>
-                                        <p><strong>Email:</strong> {user.email}</p>
-                                        <p><strong>Phone:</strong> {user.phone || 'Not provided'}</p>
-                                        <p><strong>Role:</strong> {user.role}</p>
-
-                                        <span className={`user-status ${
-                                            user.status === 'Active' ? 'user-active' : 'user-inactive'
-                                        }`}>
-                                            {user.status}
-                                        </span>
-                                    </div>
-
-                                    {canManageUsers && (
-                                        <div className="users-actions">
-                                            <button onClick={() => handleEditClick(user)}>
-                                                Edit
-                                            </button>
-
-                                            <button onClick={() => handleToggleStatus(user)}>
-                                                {user.status === 'Active' ? 'Deactivate' : 'Activate'}
-                                            </button>
-
-                                            <button onClick={() => onDeleteUser(user.id)}>
-                                                Delete
-                                            </button>
-                                        </div>
+                        {listing && filteredUsers.length === 0 && <p className="users-empty">No users found on this page.</p>}
+                        {filteredUsers.map((user) => (
+                            <div className="user-card" key={user.id}>
+                                <div className="user-info">
+                                    <h3>{user.fullName}</h3>
+                                    <p><strong>Email:</strong> {user.email}</p>
+                                    <p><strong>Phone:</strong> {user.phone || 'Not provided'}</p>
+                                    <p><strong>Role:</strong> {user.role}</p>
+                                    <p><strong>Position:</strong> {user.staff.position}</p>
+                                    <p><strong>Employment:</strong> {user.staff.employmentStatus}{user.staff.isVeterinarian && ' · Veterinarian'}</p>
+                                    <span className={`user-status ${user.accountStatus === 'Active' ? 'user-active' : 'user-inactive'}`}>
+                                        {statusLabels[user.accountStatus]}
+                                    </span>
+                                </div>
+                                <div className="users-actions">
+                                    <button disabled={pending || !!form} onClick={() => handleEditClick(user.id)}>Edit</button>
+                                    {user.accountStatus === 'PendingActivation' && user.staff.employmentStatus === 'Active' && (
+                                        <button disabled={pending || !!form} onClick={() => handleResend(user.id)}>Resend Activation</button>
                                     )}
                                 </div>
-                            ))
-                        )}
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className="users-pagination users-actions" aria-label="User list pagination">
+                        <button disabled={page <= 1 || pending || !!form} onClick={() => loadPage(page - 1)}>Previous</button>
+                        <span>Page {page}{listing && ` of ${pageCount}`}</span>
+                        <button disabled={!listing || page >= pageCount || pending || !!form} onClick={() => loadPage(page + 1)}>Next</button>
+                        <button disabled={loading || pending || !!form} onClick={() => loadPage(page)}>{listError ? 'Retry' : 'Refresh'}</button>
                     </div>
                 </section>
             </main>
