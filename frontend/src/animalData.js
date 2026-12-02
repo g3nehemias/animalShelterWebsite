@@ -26,8 +26,8 @@ export function animalQuery(path, filters) {
   return `${path}?${params}`;
 }
 
-async function readAnimalReferencePages(path, cancelled) {
-  const getPage = (page) => accountApi.readAnimalData(animalQuery(path, { limit: 100, page }));
+export async function readAllPages(path, cancelled) {
+  const getPage = (page) => accountApi.readAnimalData(`${path}${path.includes('?') ? '&' : '?'}limit=100&page=${page}`);
   const firstPage = await getPage(1);
   const animals = [...firstPage.items];
   const lastPage = Math.ceil(firstPage.total / firstPage.limit);
@@ -38,8 +38,8 @@ async function readAnimalReferencePages(path, cancelled) {
   return animals;
 }
 
-export function useAnimalReferences() {
-  const { data: animals, loading, error, reload } = useAnimalData('/staff/animals', readAnimalReferencePages);
+export function useAnimalReferences(enabled = true) {
+  const { data: animals, loading, error, reload } = useAnimalData(enabled ? '/staff/animals' : null, readAllPages);
   const references = useMemo(() => ({
     byId: new Map(animals?.map((animal) => [animal.id, animal])),
     active: animals?.filter((animal) => !animal.archivedAt) ?? []

@@ -55,19 +55,11 @@
 }
 
 .animal-profile-banner > img,
-.profile-image-placeholder {
+.animal-profile-banner > .animal-photo-placeholder {
     width: 150px;
     height: 150px;
     border-radius: 10px;
     object-fit: cover;
-}
-
-.profile-image-placeholder {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: #E5E1D7;
-    color: #777;
 }
 
 .animal-profile-heading {
@@ -89,26 +81,6 @@
 .animal-profile-heading p {
     margin: 0 0 12px;
     color: #777;
-}
-
-.profile-status {
-    display: inline-block;
-    padding: 6px 12px;
-    border-radius: 20px;
-    background: #E2EFE4;
-    color: #315B46;
-    font-size: 13px;
-    font-weight: 700;
-}
-
-.profile-status.pending {
-    background: #FFF0D5;
-    color: #946A22;
-}
-
-.profile-status.adopted {
-    background: #DCE8F5;
-    color: #315C85;
 }
 
 .animal-profile-id {
@@ -179,7 +151,7 @@
     background: #F5F3ED;
 }
 
-.profile-details-grid span,
+.profile-details-grid span:not(.status-badge),
 .profile-summary-grid span {
     color: #777;
     font-size: 13px;
@@ -361,7 +333,7 @@
     }
 
     .animal-profile-banner > img,
-    .profile-image-placeholder {
+    .animal-profile-banner > .animal-photo-placeholder {
         width: 110px;
         height: 110px;
     }

@@ -5,6 +5,7 @@ const name = z.string().trim().min(1).max(49);
 const email = z.string().trim().toLowerCase().max(255).pipe(z.email());
 const phone = z.string().trim().min(7).max(20).regex(/^\+?[0-9(). -]+$/).refine((value) => value.replace(/\D/g, '').length >= 7);
 const contact = { firstName: name, lastName: name, phone };
+export const applicantContact = { ...contact, email };
 export const newPassword = z.string().max(256).refine((value) => {
   const characters = [...value].length;
   return characters >= 12 && characters <= 128;

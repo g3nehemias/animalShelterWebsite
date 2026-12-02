@@ -101,7 +101,7 @@ export function createAnimalRoutes({ db, config, clock = () => new Date() }) {
       const animal = await tx.animal.findUnique({ where: { id }, select: staffFields });
       if (animal.archivedAt) return { animal, changed: false };
       if (animal.adoptionStatus === 'Reserved' || await tx.adoptionApplication.findFirst({
-        where: { animalId: id, applicationStatus: 'Reserved' }, select: { id: true }
+        where: { animalId: id, applicationStatus: 'Approved' }, select: { id: true }
       })) {
         throw new ApiError(409, 'ANIMAL_RESERVED', 'Resolve the active adoption reservation before archiving.');
       }

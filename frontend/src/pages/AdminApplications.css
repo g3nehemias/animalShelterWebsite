@@ -55,56 +55,6 @@
     font-size: 14px;
 }
 
-.application-status {
-    display: inline-block;
-    margin-top: 10px;
-    padding: 6px 12px;
-    border-radius: 20px;
-    font-size: 12px;
-    font-weight: 600;
-}
-
-.application-status.pending {
-    background-color: #fff0c2;
-    color: #946500;
-}
-
-.application-status.rejected {
-    background-color: #f8dddd;
-    color: #a52a2a;
-}
-
-.application-status.accepted {
-    background-color: #dcefe1;
-    color: #28623b;
-}
-
-.application-actions {
-    display: flex;
-    flex-wrap: warp;
-    gap: 8px;
-}
-
-.application-actions button {
-    padding: 9px 14px;
-    border: none;
-    border-radius: 7px;
-    background-color: #315b46;
-    color: white;
-    font-size: 13px;
-    cursor: pointer;
-    transition: background-color 0.2s;
-}
-
-.application-actions button:hover {
-    background-color: #244432;
-}
-
-.application-actions button:disabled {
-    background-color: #b8c4bc;
-    cursor: not-allowed;
-}
-
 @media (max-width: 700px) {
     .application-tools {
         flex-direction: column;
@@ -119,7 +69,7 @@
         align-items: flex-start;
     }
 
-    .application-actions {
+    .application-review-actions {
         width: 100%;
     }
 }

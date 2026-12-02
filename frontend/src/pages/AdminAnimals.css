@@ -141,18 +141,10 @@
 }
 
 .admin-animal-card > img,
-.animal-image-placeholder {
+.admin-animal-card > .animal-photo-placeholder {
     width: 100%;
     height: 190px;
     object-fit: cover;
-}
-
-.animal-image-placeholder {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    background-color: #E2DED4;
-    color: #777777;
 }
 
 .admin-animal-info {
@@ -169,31 +161,6 @@
 
 .animal-card-heading h3 {
     color: #315B46;
-}
-
-.animal-status {
-    padding: 5px 9px;
-    border-radius: 20px;
-    font-size: 11px;
-    font-weight: 600;
-    white-space: nowrap;
-    background-color: #E5E5E5;
-    color: #555555;
-}
-
-.animal-status.available {
-    background-color: #DDEBDD;
-    color: #315B46;
-}
-
-.animal-status.pending {
-    background-color: #FFF0C2;
-    color: #89650A;
-}
-
-.animal-status.adopted {
-    background-color: #DCE7F4;
-    color: #315B7A;
 }
 
 .admin-animal-info > p {

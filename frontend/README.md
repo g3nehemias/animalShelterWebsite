@@ -38,13 +38,19 @@ The live suite uses the verified backend integration runner to create and migrat
 
 Open `http://localhost:5174/animals` to browse without signing in. Search by name, species, or breed and combine the filters. Public profiles also support direct links at `/animals/:id`. Adopters can save or remove a favorite from the profile and revisit it from **Favorites** after signing out, signing in, or refreshing.
 
-Staff, Managers, and Administrators use **Animal Management** to create and edit profiles, confirm archiving with a reason, view archived records, and restore them. New records are available by default. Reservation and adoption status come from the adoption lifecycle. The dashboard loads animal counts from the API and identifies pending application metrics. The adoption form and other business demos still use their existing local workflows.
+Staff, Managers, and Administrators use **Animal Management** to create and edit profiles, confirm archiving with a reason, view archived records, and restore them. New records are available by default. Reservation and adoption status come from the adoption lifecycle. The dashboard loads animal counts from the API and shows the count of pending adoption applications from the API.
 
 `npm.cmd run test:live` also verifies catalog writes, anonymous filtering and profiles, adoption-form return navigation, persistent favorites, archive visibility, and dashboard counts in the disposable database. For a manual check, follow the [approved migration steps](../backend/README.md#applying-the-phase-3-migration-to-development-after-approval), open the public catalog, and sign in to check the role-specific screens. Use the isolated suite for account and catalog writes during verification.
 
-Existing medical and appointment demos resolve animal names across all pages of the authorized staff catalog, including archived records. New record pickers offer active animals only. Archived animal profiles retain their history and disable new record creation.
+### Phase 4 adoption checks
 
-Phase 3 verification passed 8 frontend unit tests, 17 isolated browser tests, and 6 live browser scenarios. The live run verified historical names after archiving an animal beyond the first 100 records, confirmed identical primary database fingerprints, and removed its PostgreSQL database and Mailpit messages. The production build and targeted lint passed.
+Adopters apply from an available animal's profile. The form starts with their saved contact details and asks for housing, pet experience, an adoption reason, and consent. **Back to Animal Details** and **Cancel** reopen the selected animal. **My Applications** shows persisted status, decision reasons, adoption dates, and appointment details. It allows cancellation with a reason for pending or approved applications.
+
+Staff, Managers, and Administrators review applications from **Applications** and the animal profile. Approving an application displays **Approved** and reserves the animal. Completion records the adoption under the animal's **Adoption History** tab. Both staff and applicant views retain the animal's name after archiving. **Appointments** manages persisted adoption appointments and their assigned employees, notes, and outcomes. The appointment list and animal profile share the same scheduling controls.
+
+Medical records remain a session-only demo. The shared appointment UI manages adoption appointments. Veterinary scheduling, outbound application notifications, and appointment reminders remain pending.
+
+The live suite tests form submission and tracking through a browser reload, employee approval, appointment scheduling and updates, adoption completion, and historical names after archiving. It exercises the real API against a disposable database and compares the primary database's read-only fingerprints before and after. To activate Phase 4 locally after approval, follow the [Phase 4 migration steps](../backend/README.md#applying-the-phase-4-migration-to-development-after-approval).
 
 ## Manual browser checks with Mailpit
 

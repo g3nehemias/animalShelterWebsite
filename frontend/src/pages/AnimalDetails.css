@@ -71,6 +71,11 @@
     object-fit: cover;
 }
 
+.animal-profile-image .animal-photo-placeholder {
+    min-height: 210px;
+    height: 100%;
+}
+
 .animal-profile-info {
     padding: 35px;
     display: flex;
@@ -105,13 +110,7 @@
 }
 
 /* Adoption Status */
-.adoption-status {
-    width: fit-content;
-    background-color: #E1EFE4;
-    color: #315B46;
-    padding: 10px 16px;
-    border-radius: 20px;
-    font-weight: bold;
+.animal-profile-info .status-badge {
     margin-bottom: 25px;
 }
 
@@ -164,6 +163,10 @@
 
     .animal-profile-image img {
         height: 300px;
+    }
+
+    .animal-profile-image .animal-photo-placeholder {
+        min-height: 140px;
     }
 }
 

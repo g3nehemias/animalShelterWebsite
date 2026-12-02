@@ -16,6 +16,7 @@ import { resolveAccountConfig } from '../../backend/src/modules/account-config.j
 import { createAccountMailer } from '../../backend/src/modules/account-mail.js';
 import { createAccountRoutes } from '../../backend/src/modules/account-routes.js';
 import { createAnimalRoutes } from '../../backend/src/modules/animals.js';
+import { createAdoptionRoutes } from '../../backend/src/modules/adoption.js';
 import viteConfig from '../vite.config.js';
 
 const host = '127.0.0.1';
@@ -54,6 +55,9 @@ export async function primarySnapshot() {
       const [administrators] = await tx.$queryRaw`
         SELECT count(*)::int AS count FROM public.users WHERE role = 'Administrator'`;
       assert.ok(administrators.count >= 1, 'Expected an existing Administrator in the primary database.');
+      const [existing] = await tx.$queryRaw`
+        SELECT (SELECT count(*)::int FROM public.users) AS "accountCount",
+               (SELECT count(*)::int FROM public.animals WHERE name = 'Buddy') AS "buddyCount"`;
       const relations = await tx.$queryRaw`
         SELECT relname AS name, relkind::text AS kind
         FROM pg_catalog.pg_class WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'S') ORDER BY relname`;
@@ -68,7 +72,7 @@ export async function primarySnapshot() {
         const [{ digest }] = await tx.$queryRawUnsafe(sql);
         fingerprints.set(name, digest);
       }
-      return { fingerprints, administratorCount: administrators.count };
+      return { fingerprints, administratorCount: administrators.count, ...existing };
     }, { isolationLevel: 'RepeatableRead', timeout: 15_000 });
   } finally {
     await database.close();
@@ -111,7 +115,7 @@ export async function withLiveServers(isolated, database, run) {
       MAIL_CAPTURE_PORT: readBackendEnv().MAIL_CAPTURE_PORT
     }, [origin]);
     const routes = [createAccountRoutes({ db: database.client, config, mailer: createAccountMailer(config, logger), logger }),
-      createAnimalRoutes({ db: database.client, config })];
+      createAnimalRoutes({ db: database.client, config }), createAdoptionRoutes({ db: database.client, config })];
     const accountApp = createApp({ allowedOrigins: [origin], checkDatabase: database.check, routes, logger });
     app = (request, response) => {
       response.setHeader('X-ASMS-Live-Test', runId);

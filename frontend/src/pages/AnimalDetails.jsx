@@ -1,3 +1,6 @@
+import AdopterNavigation from './AdopterNavigation.jsx';
+import AnimalPhoto from './AnimalPhoto.jsx';
+import StatusBadge from './StatusBadge.jsx';
 import './AnimalDetails.css';
 import { accountApi } from '../accountApi.js';
 import { formatAge, useAnimalData } from '../animalData.js';
@@ -17,30 +20,14 @@ function AnimalDetails({ animal, onNavigate, user }) {
     return (
         <div className="animal-details-page">
 
-            <nav className="navbar">
-                <div className="navbar-brand">
-                    Animal Shelter Management System
-                </div>
-
-                <div className="navbar-links">
-                    <button onClick={() => onNavigate('home')}>Home</button>
-                    <button onClick={() => onNavigate('animals')}>Browse Animals</button>
-                    {user ? (
-                        <>
-                            <button onClick={() => onNavigate('applications')}>My Applications</button>
-                            <button onClick={() => onNavigate('account')}>Account</button>
-                            {user.role === 'Adopter' && <button onClick={() => onNavigate('favorites')}>Favorites</button>}
-                        </>
-                    ) : <button onClick={() => onNavigate('login')}>Sign In</button>}
-                </div>
-            </nav>
+            <AdopterNavigation user={user} currentPage="animal-details" onNavigate={onNavigate} />
 
             <main className="animal-details-content">
 
                 <section className="animal-profile">
 
                     <div className="animal-profile-image">
-                        {animal.photoUrl && <img src={animal.photoUrl} alt={animal.name} referrerPolicy="no-referrer" />}
+                        <AnimalPhoto animal={animal} />
                     </div>
 
                     <div className="animal-profile-info">
@@ -54,12 +41,11 @@ function AnimalDetails({ animal, onNavigate, user }) {
                             <p><strong>Size:</strong> {animal.size || 'Unspecified'}</p>
                         </div>
 
-                        <div className="adoption-status">
-                            {animal.adoptionStatus === 'Available' ? 'Available for Adoption' : animal.adoptionStatus}
-                        </div>
+                        <StatusBadge status={animal.adoptionStatus}
+                            label={animal.adoptionStatus === 'Available' ? 'Available for Adoption' : animal.adoptionStatus} />
 
-                        {animal.adoptionStatus === 'Available' && (
-                            <button className="adopt-button" onClick={() => onNavigate('application')}>Apply to Adopt</button>
+                        {animal.adoptionStatus === 'Available' && (!user || user.role === 'Adopter') && (
+                            <button className="adopt-button" onClick={() => onNavigate('application', animal)}>Apply to Adopt</button>
                         )}
                         {favorite.loading && <p role="status">Loading favorite…</p>}
                         {favorite.error && <p role="alert">{favorite.error} <button onClick={favorite.reload}>Retry</button></p>}

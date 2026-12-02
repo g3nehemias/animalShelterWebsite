@@ -40,31 +40,7 @@ function App({ initialRoute }) {
   const login = useAction();
   const logout = useAction();
   const [medicalRecords, setMedicalRecords] = useState([]);
-  const [appointments, setAppointments] = useState([]);
   const [showPassword, setShowPassword] = useState(false);
-  const [applications, setApplications] = useState([
-    {
-        id: 101,
-        animalName: 'Buddy',
-        animalId: null,
-        date: '11/02/2026',
-        status: 'Accepted'
-    },
-    {
-        id: 102,
-        animalName: 'Luna',
-        animalId: null,
-        date: '11/08/2026',
-        status: 'Pending'
-    },
-    {
-        id: 103,
-        animalName: 'Max',
-        animalId: null,
-        date: '10/25/2026',
-        status: 'Rejected'
-    }
-  ]);
   const [inventory, setInventory] = useState([
     {
       id: 1,
@@ -103,7 +79,6 @@ function App({ initialRoute }) {
       description: 'Cleaning and disinfecting solution.'
     }
   ]);
-  const [adoptionHistory, setAdoptionHistory] = useState([]);
   const [schedules, setSchedules] = useState([]);
   const currentPage = resolvePage(route.page, currentUser);
   const isInternalProfile = currentPage === 'admin-animal-profile';
@@ -165,28 +140,6 @@ function App({ initialRoute }) {
     );
   }
 
-  function handleUpdateAppointment(appointmentId, newStatus) {
-    if (!hasPermission('appointments')) return;
-
-    setAppointments((previousAppointments) =>
-      previousAppointments.map((appointment) =>
-        appointment.id === appointmentId
-          ? { ...appointment, status: newStatus }
-          : appointment
-      )
-    );
-  }
-
-  function handleDeleteAppointment(appointmentId) {
-    if (!hasPermission('appointments')) return;
-
-    setAppointments((previousAppointments) =>
-      previousAppointments.filter(
-        (appointment) => appointment.id !== appointmentId
-      )
-    );
-  }
-
   function handleAddItem(item) {
     if (!hasPermission('inventory')) return;
 
@@ -222,36 +175,6 @@ function App({ initialRoute }) {
     setMedicalRecords((previousRecords) => [
       record,
       ...previousRecords
-    ]);
-  }
-
-  function handleAddAppointment(appointment) {
-    if (!hasPermission('appointments')) return;
-    
-    setAppointments((previousAppointments) => [
-      appointment,
-      ...previousAppointments
-    ]);
-  }
-
-  function handleUpdateApplicationStatus(applicationId, newStatus) {
-    if (!hasPermission('applications')) return;
-
-    setApplications((previousApplications) =>
-      previousApplications.map((application) =>
-        application.id === applicationId
-          ? { ...application, status: newStatus }
-          : application
-      )
-    );
-  }
-
-  function handleAddAdoptionRecord(record) {
-    if (!hasPermission('animals')) return;
-
-    setAdoptionHistory((previousRecords) => [
-        record,
-        ...previousRecords
     ]);
   }
 
@@ -306,7 +229,6 @@ function App({ initialRoute }) {
           <Home
               onNavigate={navigate}
               user={currentUser}
-              onBrowseAnimals={() => navigate('animals')}
           />
       );
     }
@@ -345,15 +267,10 @@ function App({ initialRoute }) {
         }
         return (
             <AdoptionApplication
+                key={selectedAnimal.id}
                 animal={selectedAnimal}
+                user={currentUser}
                 onNavigate={navigate}
-                onSubmitApplication={(application) => {
-                    setApplications((previousApplications) => [
-                        application,
-                        ...previousApplications
-                    ]);
-                    navigate('applications');
-                }}
             />
         );
     }
@@ -361,8 +278,8 @@ function App({ initialRoute }) {
     if (currentPage === 'applications') {
         return (
             <MyApplications
-                applications={applications}
                 onNavigate={navigate}
+                user={currentUser}
             />
         );
     }
@@ -412,20 +329,9 @@ function App({ initialRoute }) {
             medicalRecords={medicalRecords.filter(
                 (record) => Number(record.animalId) === animal.id
             )}
-            appointments={appointments.filter(
-                (appointment) => Number(appointment.animalId) === animal.id
-            )}
-            applications={applications.filter(
-                (application) => Number(application.animalId) === animal.id
-            )}
-            adoptionHistory={adoptionHistory.filter(
-              (record) => Number(record.animalId) === animal.id
-            )}
-            onAddAdoptionRecord={handleAddAdoptionRecord}
             onNavigate={navigate}
             onAnimalChanged={selected.reload}
             onAddMedicalRecord={handleAddMedicalRecord}
-            onAddAppointment={handleAddAppointment}
         />
       );
     }
@@ -433,9 +339,7 @@ function App({ initialRoute }) {
     if (currentPage === 'admin-applications') {
       return (
         <AdminApplications
-          applications={applications}
           onNavigate={navigate}
-          onUpdateStatus={handleUpdateApplicationStatus}
           onLogout={handleLogout}
           currentUser={currentUser}
           hasPermission={hasPermission}
@@ -467,11 +371,7 @@ function App({ initialRoute }) {
     if (currentPage === 'admin-appointments') {
       return (
         <AdminAppointments
-          appointments={appointments}
           onNavigate={navigate}
-          onAddAppointment={handleAddAppointment}
-          onUpdateAppointment={handleUpdateAppointment}
-          onDeleteAppointment={handleDeleteAppointment}
           onLogout={handleLogout}
           currentUser={currentUser}
           hasPermission={hasPermission}

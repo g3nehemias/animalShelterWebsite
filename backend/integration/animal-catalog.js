@@ -129,7 +129,7 @@ export function registerAnimalTests(isolated) {
       assert.equal((await staff.write(`${staffPath}/${id}/archive`, { reason: 'Transfer' })).status, 409);
       assert.equal(data(await guest.request('GET', `${publicPath}?status=Reserved&q=Juniper`)).total, 1);
       await db.adoptionApplication.create({ data: {
-        userId: user.id, animalId: secondId, applicationDate: new Date('2026-11-29'), applicationStatus: 'Reserved',
+        userId: user.id, animalId: secondId, applicationDate: new Date('2026-11-29'), applicationStatus: 'Approved',
         applicantFirstName: 'Catalog', applicantLastName: 'Test', applicantEmail: 'catalog@example.invalid',
         applicantPhone: '555-123-4567', applicantAddress: 'Example Street', applicantCity: 'Springfield',
         applicantState: 'MO', applicantZipCode: '65801', housingType: 'House', ownOrRent: 'Own', hasPets: false,

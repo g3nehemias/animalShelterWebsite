@@ -84,7 +84,7 @@ npm.cmd audit
 
 Select a local Docker context before running the suite and unset `DOCKER_HOST` if set. The runner accepts Windows Docker Desktop's local engine pipes, standard Docker Engine sockets on Linux (including the current user's rootless socket), and Docker Desktop's standard Unix sockets on macOS and Linux. Remote contexts, TCP Docker endpoints, and unrecognized sockets are rejected. The selected context is checked and the resolved local endpoint is pinned for the run.
 
-The runner checks the ASMS container identity, Compose labels, IPv4 loopback binding, configured host port, and PostgreSQL major version. It creates a fresh `asms_integration_<random hex>` database from `template0` through the container socket, then verifies the isolated database and cluster identity over TCP before applying all three migrations with the isolated [Prisma test configuration](integration/prisma.config.mjs). It uses the `postgres` maintenance database for test database creation and cleanup. Test statements run only against the generated database. The runner drops it and verifies its removal. It prints the isolated target and test results without credentials. It requires local Docker access and a PostgreSQL role that can create databases in the ASMS instance.
+The runner checks the ASMS container identity, Compose labels, IPv4 loopback binding, configured host port, and PostgreSQL major version. It creates a fresh `asms_integration_<random hex>` database from `template0` through the container socket, then verifies the isolated database and cluster identity over TCP before applying all four migrations with the isolated [Prisma test configuration](integration/prisma.config.mjs). It uses the `postgres` maintenance database for test database creation and cleanup. Test statements run only against the generated database. The runner drops it and verifies its removal. It prints the isolated target and test results without credentials. It requires local Docker access and a PostgreSQL role that can create databases in the ASMS instance.
 
 ### Applying the Phase 3 migration to development after approval
 
@@ -120,25 +120,43 @@ Phase 3 verification passed 30 backend unit checks and 42 PostgreSQL integration
 
 - The ten domain models in SRS Section 6 retain their original column names and relationships. `Staff.user_id` is unique to enforce the ERD's one-to-zero-or-one User-to-Staff relationship. SRS `DATETIME` columns use `timestamptz(3)`. Date-only columns use `date` and shifts use local `time`.
 - Approved extensions add split names and profile fields, account status and the four roles, veterinarian eligibility, animal photo/archive data, structured application snapshots and review fields, medical details, inventory metadata, and shift responsibilities.
-- **Adoption Appointments** references Animals, Staff, and Adoption Applications. A composite foreign key requires the appointment to use the application's animal. Staff and appointment date may be absent while drafting an appointment.
+- **Adoption Appointments** references Animals, Staff, and Adoption Applications. A composite foreign key requires the appointment to use the application's animal. Legacy draft appointments may omit a date or employee. Scheduling requires both.
 - **Audit Logs** records actions against domain entities. System events can omit the actor. Historical care entries have no per-day uniqueness constraint. Future care corrections should write an audit entry in the same transaction and preserve previous values.
 - The migration supplies SQL constraints beyond Prisma's schema language. PostgreSQL generates `users.full_name` from the split names. Omit it on writes. The migration enforces the four role labels, positive weight in pounds, nonnegative stock and thresholds, consistent consent metadata, an approval timestamp before recorded completion, veterinarian eligibility at assignment, and non-overlapping shifts per staff member. Low stock is derived as `quantity <= minimum_stock`.
 - A shift date is its start date. An end time earlier than the start is on the following date. Equal start and end times are invalid, and shifts that meet at a boundary can coexist. PostgreSQL checks overlaps across dates, including overnight shifts.
 
 ## Adoption reservation workflow
 
-The initial migration permits `Pending`, `Reserved`, `Completed`, `Cancelled`, and `Rejected` as application statuses through a custom SQL `CHECK`. The partial unique index `adoption_applications_one_reserved_per_animal` is also declared in Prisma using its `partialIndexes` preview feature. It covers only `Reserved` applications, so other applications and historical approvals can coexist for the same animal.
+The application status is `Approved` while the associated animal is `Reserved`. The partial unique index `adoption_applications_one_reserved_per_animal` covers every `Approved` application. Submission, application transitions, and appointment writes share the animal row lock with catalog updates and archiving. Related changes and their audit entries commit in the same PostgreSQL transaction.
 
-Implement the following in a later API phase. Serialize transitions for the same animal by locking its row or using an equivalent conditional write inside the transaction. Check the current application and animal states before changing either record.
-
-| Action | Required transaction |
+| Action | Result |
 |---|---|
-| Approve | Verify the application is `Pending` and the animal is available and unarchived. Set both statuses to `Reserved` and record the approval timestamp and review information. Return a conflict if another application already holds the reservation. |
-| Cancel a reservation | Verify that this application holds the reservation. Change it to `Cancelled` and preserve its approval history. Return the animal to `Available` if the restriction check allows it. |
-| Complete | Verify that this application holds the reservation. Change it to `Completed`, record the completion date, preserve the original approval, and set the animal to `Adopted`. |
-| Reject | Change a `Pending` application to `Rejected` and record the rejection reason. Leave the animal unchanged. Use cancellation to release an existing reservation. |
+| Submit | An authenticated Adopter submits an applicant snapshot and consent for an available, unarchived animal. The application starts `Pending`. Multiple pending applications can coexist. |
+| Approve | Staff, Managers, and Administrators can approve a pending application for an available, unarchived animal. Records review and approval timestamps, changes the animal to `Reserved`, and returns HTTP 409 to competing approval attempts. Other applications stay pending. |
+| Reject | An employee can reject a pending application with a reason. The animal's status is unaffected. |
+| Cancel | The owner or an employee can cancel a pending or approved application with a reason. Only cancellation of the approved application releases its reservation. A currently reserved animal goes to `Available`, or `Unavailable` if archived. An existing restriction such as `Fostered`, `Unavailable`, or `Adopted` is preserved. |
+| Complete | An employee can complete the approved application while the animal is reserved and unarchived. Records the adoption date, sets the animal to `Adopted`, and rejects remaining pending applications for that animal with the reason recorded. |
 
-For cancellation, check `animals.archived_at` and the current `animals.adoption_status` under the same lock. Preserve an explicit restriction such as `Fostered`, `Unavailable`, or `Adopted`. For an archived animal without another restrictive status, the proposed fallback is `Unavailable`, which clears the reservation without reopening availability. Confirm any additional restrictions before implementing the API. The current schema does not define an automatic availability hold based on medical records or appointments.
+Rejection, cancellation, and completion cancel any remaining draft or scheduled appointments on the affected applications. Completed appointment history and timestamps are preserved. The animal name is resolved from the persisted animal relation, including after archiving. The adopter sees owned status and appointment updates in My Applications. Outbound approval and rejection notifications are pending.
+
+Employees schedule appointments for a pending application on an available animal or an approved application on its reserved animal. The API checks the application and animal linkage, a future date, and an active employee account and Staff record. Employees can reschedule or cancel open appointments, complete scheduled appointments with an outcome, and edit notes. Archived animals cannot receive new or rescheduled appointments. Existing appointments remain accessible for history and staff follow-up. Client dates are displayed in the browser's local time, and PostgreSQL stores appointment instants with time-zone information. Employee calendar overlap detection and automated reminders are pending.
+
+## Applying the Phase 4 migration to development after approval
+
+`20261129010000_adoption_workflows` adds nullable `cancellation_reason`, converts existing application `Reserved` rows to `Approved`, replaces the application status check, and rebuilds the unique reservation index with the new predicate. The application row, review and approval metadata, appointment links, animal status, and existing rejection reasons are retained. Legacy cancellations can have a null cancellation reason. Every cancellation performed through the API requires a reason. The first three migrations retain their original checksums.
+
+From the repository root, stop the development backend before deployment and run the following after approval. Review the redacted verified target before running deploy.
+
+```powershell
+Set-Location .\backend
+npm.cmd run db:verify
+if ($LASTEXITCODE -ne 0) { throw 'Database target verification failed.' }
+npm.cmd exec -- prisma migrate deploy
+if ($LASTEXITCODE -ne 0) { throw 'Migration deployment failed.' }
+npm.cmd run prisma:generate
+```
+
+The PostgreSQL suite exercises all four migrations on a fresh database and the Phase 4 upgrade on a second disposable database populated after the first three migrations. It verifies existing reservation metadata and appointment links, database and API concurrency, role and ownership checks, release after cancellation, unrelated pending cancellation, status history, and dashboard counts. The live browser suite uses a separate verified disposable database and compares primary database fingerprints with read-only snapshots.
 
 ## Authentication settings and initial Administrator
 
@@ -151,8 +169,7 @@ See the [endpoint inventory, cookies, CSRF examples, and role matrix](src/module
 
 ## Decisions for review
 
-- Define the remaining account, employment, animal, and appointment status values and transitions. Every internal account must have a Staff row. Confirm which internal users can review applications. The schema uses an optional Staff reviewer and distinct approval and completion fields.
+- Define remaining status transitions for veterinary and other shelter workflows.
 - Confirm whether medical assignments always require an eligible veterinarian and how to handle upcoming appointments when eligibility changes. The migration validates new assignments and preserves historical references.
-- Confirm when a draft adoption appointment must acquire a date and Staff assignment. The API will enforce the approved scheduling transition.
 - Confirm audit retention and visibility, care correction permissions, and shelter time-zone handling for schedules and appointments.
 - The current frontend has an animal size control, and earlier SRS functional requirements mention size, color, location, and a medical cancellation reason. These have no approved schema columns in Phase 1. Confirm whether to approve them in a later increment.

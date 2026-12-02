@@ -1,5 +1,7 @@
 
 import { useState } from 'react';
+import StatusBadge from './StatusBadge.jsx';
+import AnimalPhoto from './AnimalPhoto.jsx';
 import './AdminAnimals.css';
 import { accountApi } from '../accountApi.js';
 import { animalForm, animalPayload, animalQuery, formatAge, useAnimalData } from '../animalData.js';
@@ -219,20 +221,12 @@ function AdminAnimals({ onNavigate, onLogout, currentUser, hasPermission }) {
                     <div className="admin-animal-grid">
                         {data?.items.map((animal) => (
                                 <article className="admin-animal-card" key={animal.id}>
-                                    {animal.photoUrl ? (
-                                        <img src={animal.photoUrl} alt={animal.name} referrerPolicy="no-referrer" />
-                                    ) : (
-                                        <div className="animal-image-placeholder">
-                                            No Image
-                                        </div>
-                                    )}
+                                    <AnimalPhoto animal={animal} />
 
                                     <div className="admin-animal-info">
                                         <div className="animal-card-heading">
                                             <h3>{animal.name}</h3>
-                                            <span className={`animal-status ${animal.adoptionStatus.toLowerCase()}`}>
-                                                {animal.adoptionStatus}
-                                            </span>
+                                            <StatusBadge status={animal.adoptionStatus} />
                                         </div>
 
                                         <p>{animal.breed}</p>

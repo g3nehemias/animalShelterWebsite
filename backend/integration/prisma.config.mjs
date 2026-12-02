@@ -6,6 +6,6 @@ url.pathname = `/${verifyTestDatabase(process.env.ASMS_INTEGRATION_DB)}`;
 
 export default defineConfig({
   schema: '../prisma/schema.prisma',
-  migrations: { path: '../prisma/migrations' },
+  migrations: { path: process.env.ASMS_INTEGRATION_MIGRATIONS || '../prisma/migrations' },
   datasource: { url: url.href },
 });

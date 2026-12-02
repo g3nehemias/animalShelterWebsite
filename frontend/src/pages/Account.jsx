@@ -1,3 +1,4 @@
+import AdopterNavigation from './AdopterNavigation.jsx';
 import { useState } from 'react';
 import { accountApi } from '../accountApi.js';
 import { phonePattern, profileChanges, profileFields } from '../accountFields.js';
@@ -35,24 +36,7 @@ function Account({ user, onNavigate, onProfileUpdated, onLogout, logoutPending }
     return (
         <div className="account-page">
 
-            <nav className="navbar">
-                <div className="navbar-brand">
-                    Animal Shelter Management System
-                </div>
-
-                <div className="navbar-links">
-                    {hasPermission(user, 'dashboard') ? (
-                        <button onClick={() => onNavigate('admin-dashboard')}>Dashboard</button>
-                    ) : (
-                        <>
-                            <button onClick={() => onNavigate('home')}>Home</button>
-                            <button onClick={() => onNavigate('animals')}>Browse Animals</button>
-                            <button onClick={() => onNavigate('applications')}>My Applications</button>
-                        </>
-                    )}
-                    <button onClick={() => onNavigate('account')}>Account</button>
-                </div>
-            </nav>
+            <AdopterNavigation user={user} currentPage="account" dashboard={hasPermission(user, 'dashboard')} onNavigate={onNavigate} />
 
             <main className="account-content">
 

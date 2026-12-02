@@ -2,11 +2,17 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { statSync } from 'node:fs';
+import { cp, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyAsmsTarget, verifyDockerContainer, verifyDockerEndpoint, verifyTestDatabase } from './target.js';
 
 const containerName = 'asms-postgres-1';
 const backend = fileURLToPath(new URL('../', import.meta.url));
+const migrationDirectory = fileURLToPath(new URL('../prisma/migrations/', import.meta.url));
+const baselineMigrations = ['20261123000000_init', '20261128000000_authentication', '20261129000000_animal_catalog'];
+const adoptionMigration = '20261129010000_adoption_workflows';
 const dockerEnv = { ...process.env };
 for (const key of ['DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_TLS', 'DOCKER_TLS_VERIFY', 'DOCKER_CERT_PATH']) {
   delete dockerEnv[key];
@@ -114,7 +120,7 @@ export class IntegrationDatabase {
     return run('docker', this.#psqlArgs(database), sql, { env: dockerEnv });
   }
 
-  async setUp() {
+  async setUp({ beforeAdoptionMigration } = {}) {
     const { url, port } = verifyAsmsTarget();
     this.#user = url.username;
     this.#dockerHost = await resolveDockerEndpoint();
@@ -143,6 +149,7 @@ export class IntegrationDatabase {
       `${this.#database}|public`);
     const prisma = fileURLToPath(new URL('../node_modules/prisma/build/index.js', import.meta.url));
     const options = { env: { ...process.env, ASMS_INTEGRATION_DB: this.#database }, timeout: 60_000 };
+    delete options.env.ASMS_INTEGRATION_MIGRATIONS;
     requireSuccess(await run(process.execPath,
       [prisma, 'db', 'execute', '--stdin', '--config', 'integration/prisma.config.mjs'], `
       BEGIN READ ONLY;
@@ -155,12 +162,28 @@ export class IntegrationDatabase {
       ROLLBACK;
     `, options), 'Isolated PostgreSQL TCP target verification');
     console.log(`Verified isolated target 127.0.0.1:${port}/${this.#database} (public).`);
-    requireSuccess(await run(process.execPath,
-      [prisma, 'migrate', 'deploy', '--config', 'integration/prisma.config.mjs'], undefined, options), 'Isolated Prisma migration');
+    const deploy = async (settings) => requireSuccess(await run(process.execPath,
+      [prisma, 'migrate', 'deploy', '--config', 'integration/prisma.config.mjs'], undefined, settings), 'Isolated Prisma migration');
+    if (beforeAdoptionMigration) {
+      const temp = await realpath(tmpdir());
+      const legacy = await mkdtemp(join(temp, 'asms-legacy-migrations-'));
+      try {
+        for (const name of [...baselineMigrations, 'migration_lock.toml']) {
+          await cp(join(migrationDirectory, name), join(legacy, name), { recursive: true });
+        }
+        await deploy({ ...options, env: { ...options.env, ASMS_INTEGRATION_MIGRATIONS: legacy } });
+        await beforeAdoptionMigration(this);
+      } finally {
+        const resolved = await realpath(legacy);
+        assert.ok(dirname(resolved) === temp && basename(resolved).startsWith('asms-legacy-migrations-'));
+        await rm(resolved, { recursive: true });
+      }
+    }
+    await deploy(options);
     assert.deepEqual((await this.query(`
       SELECT migration_name FROM "_prisma_migrations"
         WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name;
-    `)).split(/\r?\n/), ['20261123000000_init', '20261128000000_authentication', '20261129000000_animal_catalog']);
+    `)).split(/\r?\n/), [...baselineMigrations, adoptionMigration]);
     url.pathname = `/${this.#database}`;
     this.#runtimeConfiguration = {
       url: url.href,

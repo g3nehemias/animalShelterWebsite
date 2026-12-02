@@ -135,3 +135,23 @@ Public projections include `id`, `name`, `species`, `breed`, `age`, `gender`, `s
 New animals begin `Available`. `Reserved` represents an approved reservation. `Adopted` represents a completed adoption, and `Pending` is an application status. Profile writes cannot change animal status or archive metadata. Archiving a reserved animal or an animal with a `Reserved` application returns `409 ANIMAL_RESERVED`. Archive and restore use the same animal row lock required by the future adoption workflow, preserve adoption status, and write allowlisted audit events in the transaction. Repeated archive and restore requests preserve the first successful result. Dashboard `total` counts unarchived animals, `available` counts unarchived `Available` animals, and `adopted` includes archived historical adoptions.
 
 Favorites always use the signed-in user's ID. Staff roles inherit `favorites:self` under the existing permission matrix. The React Favorites interface is shown to Adopters. Saving and removing are idempotent. An archived or restricted animal drops out of the saved list. Its preference remains stored and becomes visible again if the animal returns to the public catalog.
+## Adoption applications and appointments
+
+All paths in this section are relative to `/api/v1`. Reads require the session cookie. Writes also use the existing browser origin and CSRF checks. Adoption responses are private and use `Cache-Control: no-store`.
+
+| Method and path | Permission | Behavior |
+|---|---|---|
+| `POST /me/applications` | Active Adopter with `adoption:self` | Submit applicant contact, address, housing, current pets, experience, adoption reason, and confirmed consent for an available animal. |
+| `GET /me/applications`, `GET /me/applications/:applicationId` | Active Adopter with `adoption:self` | List or read owned applications with animal name and appointment status. An application owned by someone else returns 404. |
+| `POST /me/applications/:applicationId/cancel` | Active Adopter with `adoption:self`, owner only | Cancel an owned pending or approved application with `{ reason }`. |
+| `GET /staff/applications`, `GET /staff/applications/:applicationId` | `shelter:operate` | Read applications and applicant snapshots. Filter by `status=Completed` for completed adoption history. |
+| `POST /staff/applications/:applicationId/approve`, `/reject`, `/cancel`, `/complete` | `shelter:operate` | Apply a lifecycle transition. Reject and cancel require `{ reason }`. |
+| `GET /staff/dashboard/applications` | `shelter:operate` | Persistent total and counts for each application status. |
+| `GET /staff/adoption-appointments` | `shelter:operate` | Read adoption appointments with assigned employee, notes, and outcomes. |
+| `GET /staff/adoption-appointments/employees` | `shelter:operate` | Get IDs and names of active Staff, Managers, and Administrators for assignment. |
+| `POST /staff/adoption-appointments` | `shelter:operate` | Schedule an appointment with `applicationId`, `animalId`, `staffId`, `appointmentType`, an ISO timestamp `appointmentDate` with offset, and optional `notes`. |
+| `PATCH /staff/adoption-appointments/:appointmentId` | `shelter:operate` | Send an `action` of `reschedule` with date and Staff ID, `note` with notes or null, `cancel` with reason, or `complete` with outcome. |
+
+Application lists accept `page`, `limit`, `animalId`, and `status`. Appointment lists also accept `applicationId`. Appointment types are Meet and Greet, Adoption Interview, and Adoption Pickup. Owners see appointment time, type and status. Staff views also show assignment, notes and outcome. Applicant details are excluded from public animal responses.
+
+Invalid input returns 400, forbidden access returns 403, and invalid transitions or competing reservation attempts return 409. The [backend README](../../README.md#adoption-reservation-workflow) describes the lifecycle, audit behavior, and database migration.

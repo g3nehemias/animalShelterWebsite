@@ -41,13 +41,14 @@ after(async () => {
   const failures = [...closed, ...cleanup].flatMap((outcome) => outcome.status === 'rejected' ? [sanitized(outcome.reason)] : []);
   if (cleanup[1].status === 'fulfilled') console.log(`Removed ${cleanup[1].value} run-scoped Mailpit messages.`);
   if (baseline && cleanup[2].status === 'fulfilled') {
-    const { fingerprints, administratorCount } = cleanup[2].value;
+    const { fingerprints, administratorCount, accountCount, buddyCount } = cleanup[2].value;
     const changes = [...new Set([...baseline.fingerprints.keys(), ...fingerprints.keys()])]
       .filter((name) => baseline.fingerprints.get(name) !== fingerprints.get(name));
-    if (changes.length || administratorCount !== baseline.administratorCount) {
-      failures.push(new Error(`Primary read-only snapshots differed for: ${changes.join(', ') || 'Administrator count'}.`));
+    if (changes.length || administratorCount !== baseline.administratorCount
+        || accountCount !== baseline.accountCount || buddyCount !== baseline.buddyCount) {
+      failures.push(new Error(`Primary read-only snapshots differed for: ${changes.join(', ') || 'account or Buddy count'}.`));
     } else {
-      console.log(`Primary before/after fingerprints match for all ${fingerprints.size} public tables and sequences, including the existing Administrator (${administratorCount}).`);
+      console.log(`Primary before/after fingerprints match for all ${fingerprints.size} public tables and sequences (${accountCount} accounts, ${administratorCount} Administrator, ${buddyCount} Buddy records).`);
     }
   }
   if (failures.length) throw new AggregateError(failures, 'Live suite cleanup or isolation verification failed.');
@@ -118,6 +119,27 @@ async function signIn(page, email, password) {
   await page.getByLabel('Email Address').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   return withResponse(page, 'POST', '/auth/login', () => button(page, 'Sign In').click());
+}
+
+async function applyForAnimal(page, animal) {
+  await goto(page, `/animals/${animal.id}`);
+  await button(page, 'Apply to Adopt').click();
+  for (const [name, value] of Object.entries({ address: '1 Test Street', city: 'Springfield', state: 'MO', zipCode: '65801' })) {
+    await page.locator(`[name="${name}"]`).fill(value);
+  }
+  await page.locator('[name="housingType"]').selectOption('House');
+  await page.locator('[name="ownOrRent"]').selectOption('Own');
+  await page.locator('[name="hasPets"]').selectOption('No');
+  await page.getByLabel('Tell us about your previous experience with pets.').fill('Previously adopted a dog.');
+  await page.getByLabel('Why would you like to adopt this animal?').fill('Offer a permanent home.');
+  await page.getByRole('checkbox').check();
+  assert.equal(await withResponse(page, 'POST', '/me/applications', () => button(page, 'Submit Application').click()), 201);
+  await expect(heading(page, animal.name)).toBeVisible();
+  return database.client.adoptionApplication.findFirstOrThrow({ where: { animalId: animal.id }, orderBy: { id: 'desc' } });
+}
+
+function futureDate(days = 2) {
+  return new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
 }
 
 async function confirmLink(page, link, password, endpoint) {
@@ -348,7 +370,7 @@ live('staff catalog writes, anonymous search, persistent adopter favorites and a
   await expect(heading(staff, 'Juniper')).toBeVisible();
   await button(staff, 'Dashboard').click();
   await expect(staff.locator('.admin-stat-card').filter({ has: heading(staff, 'Total Animals') }).getByText('0', { exact: true })).toBeVisible();
-  await expect(staff.getByText('Adoption application workflow pending')).toBeVisible();
+  await expect(staff.locator('.admin-stat-card').filter({ has: heading(staff, 'Pending Applications') }).getByText('0', { exact: true })).toBeVisible();
 });
 
 live('medical and appointment history resolve late-page animals after archive while new selections stay active-only', async ({ newPage }) => {
@@ -360,7 +382,13 @@ live('medical and appointment history resolve late-page animals after archive wh
   const active = await database.client.animal.create({ data: { ...seed, name: 'Clover Active' } });
   assert.ok(await database.client.animal.count({ where: { id: { lt: historical.id }, archivedAt: null } }) >= 100);
   const employee = await database.client.user.findUniqueOrThrow({ where: { email: administrator.email }, select: { id: true } });
-  await database.client.staff.update({ where: { userId: employee.id }, data: { isVeterinarian: true } });
+  const assignment = await database.client.staff.update({ where: { userId: employee.id }, data: { isVeterinarian: true } });
+  const adopter = await newPage();
+  const email = testAddress('appointment-history');
+  const password = testPassword();
+  await register(adopter, email, password);
+  assert.equal(await signIn(adopter, email, password), 200);
+  const application = await applyForAnimal(adopter, historical);
 
   const staff = await newPage();
   await goto(staff, '/login');
@@ -377,10 +405,11 @@ live('medical and appointment history resolve late-page animals after archive wh
   await button(staff, 'Appointments').click();
   await button(staff, '+ Schedule Appointment').click();
   await picker.selectOption(String(historical.id));
-  await staff.locator('.appointment-form input[name="applicantName"]').fill('Test Applicant');
-  await staff.locator('.appointment-form input[name="date"]').fill('2026-11-29');
+  await staff.getByRole('combobox', { name: 'Application', exact: true }).selectOption(String(application.id));
+  await staff.getByRole('combobox', { name: 'Assigned employee' }).selectOption(String(assignment.id));
+  await staff.locator('.appointment-form input[name="date"]').fill(futureDate());
   await staff.locator('.appointment-form input[name="time"]').fill('10:00');
-  await button(staff, 'Save Appointment').click();
+  assert.equal(await withResponse(staff, 'POST', '/staff/adoption-appointments', () => button(staff, 'Save Appointment').click()), 201);
   await expect(staff.locator('.appointment-card').getByRole('heading', { name: historical.name, exact: true })).toBeVisible();
 
   await button(staff, 'Animal Management').click();
@@ -411,7 +440,7 @@ live('medical and appointment history resolve late-page animals after archive wh
   await expect(staff.getByText('Routine checkup')).toBeVisible();
   await expect(button(staff, '+ Add Record')).toHaveCount(0);
   await button(staff, 'Appointments').click();
-  await expect(staff.getByText('Test Applicant')).toBeVisible();
+  await expect(staff.locator('.appointment-card').getByText('Live Adopter')).toBeVisible();
   await expect(button(staff, '+ Add Appointment')).toHaveCount(0);
 
   const guest = await newPage();
@@ -420,4 +449,77 @@ live('medical and appointment history resolve late-page animals after archive wh
   await expect(guest.getByText('No animals match your search')).toBeVisible();
   assert.equal(await apiStatus(guest, '/staff/animals?limit=100&page=2'), 401);
   assert.equal(await apiStatus(guest, `/animals/${historical.id}`), 404);
+});
+
+live('adopter submission, employee approval, appointments and completed history survive reload and archiving', async ({ newPage }) => {
+  const animal = await database.client.animal.create({ data: {
+    name: 'Phase Four Cedar', species: 'Dog', age: 24, gender: 'Unknown',
+    admissionDate: new Date('2026-11-29'), adoptionStatus: 'Available'
+  } });
+  const adopter = await newPage();
+  const email = testAddress('adoption-workflow');
+  const password = testPassword();
+  await register(adopter, email, password);
+  assert.equal(await signIn(adopter, email, password), 200);
+  const application = await applyForAnimal(adopter, animal);
+  await expect(adopter.locator('.application-card').filter({ has: heading(adopter, animal.name) }).getByText('Pending', { exact: true })).toBeVisible();
+  assert.equal(await apiStatus(adopter, '/staff/applications'), 403);
+
+  const staff = await newPage();
+  await goto(staff, '/login');
+  assert.equal(await signIn(staff, administrator.email, administrator.password), 200);
+  await button(staff, 'Applications').click();
+  await staff.getByRole('textbox', { name: 'Search applications' }).fill(animal.name);
+  await button(staff, 'Approve').click();
+  assert.equal(await withResponse(staff, 'POST', `/staff/applications/${application.id}/approve`,
+    () => button(staff, 'Confirm Approve').click()), 200);
+  await staff.getByRole('combobox', { name: 'Application status' }).selectOption('Approved');
+  const card = staff.locator('.admin-application-card').filter({ has: heading(staff, animal.name) });
+  await expect(card.getByText('Approved', { exact: true })).toBeVisible();
+  await adopter.reload({ waitUntil: 'domcontentloaded' });
+  const owned = adopter.locator('.application-card').filter({ has: heading(adopter, animal.name) });
+  await expect(owned.getByText('Approved', { exact: true })).toBeVisible();
+
+  await button(staff, 'Animal Management').click();
+  await staff.getByRole('textbox', { name: 'Search shelter animals' }).fill(animal.name);
+  await staff.locator('.admin-animal-card').filter({ has: heading(staff, animal.name) }).getByRole('button', { name: 'View Profile' }).click();
+  await expect(staff.getByText('Reserved', { exact: true }).first()).toBeVisible();
+  await button(staff, 'Appointments').click();
+  await button(staff, '+ Add Appointment').click();
+  await staff.getByRole('combobox', { name: 'Application', exact: true }).selectOption(String(application.id));
+  const assigned = staff.getByRole('combobox', { name: 'Assigned employee' });
+  const employee = await database.client.staff.findFirstOrThrow({ where: { user: { email: administrator.email } } });
+  await assigned.selectOption(String(employee.id));
+  await staff.locator('.appointment-form').getByLabel('Date', { exact: true }).fill(futureDate());
+  await staff.locator('.appointment-form').getByLabel('Time', { exact: true }).fill('10:00');
+  assert.equal(await withResponse(staff, 'POST', '/staff/adoption-appointments', () => button(staff, 'Save Appointment').click()), 201);
+  await adopter.reload({ waitUntil: 'domcontentloaded' });
+  await expect(owned.getByText(/Meet and Greet · Scheduled/)).toBeVisible();
+  const appointment = await database.client.adoptionAppointment.findFirstOrThrow({ where: { applicationId: application.id } });
+
+  await button(staff, 'Reschedule').click();
+  await staff.locator('.appointment-actions').getByLabel('Date', { exact: true }).fill(futureDate(3));
+  await staff.locator('.appointment-actions').getByLabel('Time', { exact: true }).fill('11:00');
+  assert.equal(await withResponse(staff, 'PATCH', `/staff/adoption-appointments/${appointment.id}`,
+    () => button(staff, 'Save Changes').click()), 200);
+  await button(staff, 'Complete Appointment').click();
+  await staff.getByLabel('Outcome').fill('Successful visit');
+  assert.equal(await withResponse(staff, 'PATCH', `/staff/adoption-appointments/${appointment.id}`,
+    () => button(staff, 'Save Changes').click()), 200);
+  await expect(staff.getByText('Successful visit')).toBeVisible();
+
+  await button(staff, 'Applications').click();
+  await button(staff, 'Complete Adoption').click();
+  assert.equal(await withResponse(staff, 'POST', `/staff/applications/${application.id}/complete`,
+    () => button(staff, 'Confirm Complete Adoption').click()), 200);
+  await button(staff, 'Adoption History').click();
+  await expect(staff.getByText('Completed', { exact: true })).toBeVisible();
+  await button(staff, 'Archive Animal').click();
+  await staff.getByLabel('Archive reason').fill('Completed adoption');
+  assert.equal(await withResponse(staff, 'POST', `/staff/animals/${animal.id}/archive`,
+    () => button(staff, 'Confirm Archive').click()), 200);
+  await adopter.reload({ waitUntil: 'domcontentloaded' });
+  await expect(heading(adopter, animal.name)).toBeVisible();
+  await expect(owned.getByText('Completed', { exact: true })).toBeVisible();
+  assert.equal(await apiStatus(adopter, `/animals/${animal.id}`), 404);
 });

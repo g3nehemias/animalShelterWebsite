@@ -1,22 +1,20 @@
-
+import AdopterNavigation from './AdopterNavigation.jsx';
+import { useState } from 'react';
+import { calendarDate, formatAppointmentDate } from '../adoptionDates.js';
+import { useAnimalData } from '../animalData.js';
+import AnimalPagination from './AnimalPagination.jsx';
+import ApplicationActions from './ApplicationActions.jsx';
+import StatusBadge from './StatusBadge.jsx';
 import './MyApplications.css';
 
-function MyApplications({ applications, onNavigate }) {
+function MyApplications({ onNavigate, user }) {
+    const [page, setPage] = useState(1);
+    const { data, error, loading, reload } = useAnimalData(`/me/applications?page=${page}`);
+    const applications = data?.items ?? [];
     return (
         <div className="my-applications-page">
 
-            <nav className="navbar">
-                <div className="navbar-brand">
-                    Animal Shelter Management System
-                </div>
-
-                <div className="navbar-links">
-                    <button onClick={() => onNavigate('home')}>Home</button>
-                    <button onClick={() => onNavigate('animals')}>Browse Animals</button>
-                    <button onClick={() => onNavigate('applications')}>My Applications</button>
-                    <button onClick={() => onNavigate('account')}>Account</button>
-                </div>
-            </nav>
+            <AdopterNavigation user={user} currentPage="applications" onNavigate={onNavigate} />
 
             <main className="my-applications-content">
                 <header className="my-applications-header">
@@ -25,26 +23,36 @@ function MyApplications({ applications, onNavigate }) {
                 </header>
 
                 <section className="applications-list">
-                    {applications.length > 0 ? (
+                    {loading && <p role="status">Loading applications…</p>}
+                    {error && <p role="alert">{error} <button onClick={reload}>Retry</button></p>}
+                    {data && (applications.length > 0 ? (
                         applications.map((application) => (
                             <article
                                 className="application-card"
                                 key={application.id}
                             >
                                 <div className="application-card-info">
-                                    <h2>{application.animalName}</h2>
+                                    <h2>{application.animal.name}</h2>
                                     <p>
                                         Application ID: {application.id}
                                     </p>
                                     <p>
-                                        Submitted: {application.date}
+                                        Submitted: {calendarDate(application.applicationDate)}
                                     </p>
+                                    {application.rejectionReason && <p>Rejection reason: {application.rejectionReason}</p>}
+                                    {application.cancellationReason && <p>Cancellation reason: {application.cancellationReason}</p>}
+                                    {application.adoptionCompletionDate && <p>Adopted on {calendarDate(application.adoptionCompletionDate)}</p>}
+                                    {application.appointments.map((appointment) => <p key={appointment.id}>
+                                        {appointment.appointmentType} · <StatusBadge status={appointment.appointmentStatus} />
+                                        {appointment.appointmentDate && <> · <time dateTime={appointment.appointmentDate}>
+                                            {formatAppointmentDate(appointment.appointmentDate)}
+                                        </time></>}
+                                    </p>)}
+                                    <ApplicationActions application={application} onChanged={reload} />
                                 </div>
 
                                 <div className="application-card-status">
-                                    <span className={`status ${application.status.toLowerCase()}`}>
-                                        {application.status}
-                                    </span>
+                                    <StatusBadge status={application.applicationStatus} />
                                 </div>
                             </article>
                         ))
@@ -56,7 +64,8 @@ function MyApplications({ applications, onNavigate }) {
                                 Browse Animals
                             </button>
                         </div>
-                    )}
+                    ))}
+                    <AnimalPagination data={data} loading={loading} onPage={setPage} label="Application pages" />
                 </section>
             </main>
         </div>

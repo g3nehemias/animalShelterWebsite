@@ -8,6 +8,7 @@ import { assertReservationConflict, IntegrationDatabase, rejects } from './datab
 import { expectedPrimaryKeys, expectedSrsColumns, srsForeignKeys } from './srs.js';
 import { registerAuthenticationTests } from './authentication.js';
 import { registerAnimalTests } from './animal-catalog.js';
+import { registerAdoptionTests } from './adoption.js';
 
 const db = new IntegrationDatabase();
 const unique = '23505';
@@ -48,7 +49,7 @@ const application = (id, status = 'Pending', animalId = 301) => `
   ) VALUES (
     ${id}, 101, ${animalId}, '2026-11-26', '${status}', 'Jane', 'Doe', 'jane@example.invalid',
     '5550100', '1 Example', 'Springfield', 'MO', '65801', 'House', 'Own', false, 'None',
-    'Ready to adopt', true, now(), ${status === 'Reserved' ? 'now()' : 'NULL'}
+    'Ready to adopt', true, now(), ${['Approved', 'Reserved'].includes(status) ? 'now()' : 'NULL'}
   )`;
 const adoptionAppointment = (animalId) => `
   INSERT INTO adoption_appointments (application_id, animal_id, appointment_type, appointment_status)
@@ -224,14 +225,14 @@ async function awaitActivity(applicationName, condition) {
   assert.fail(`Expected database activity was not observed for ${applicationName}.`);
 }
 
-test('15 only one Reserved application per animal, including concurrent attempts', async () => {
+test('15 only one Approved application per animal, including concurrent attempts', async () => {
   await db.check(`
-    ${application(401, 'Reserved')};
-    ${application(402, 'Reserved', 302)};
-    ${rejects(application(403, 'Reserved'), unique, 'adoption_applications_one_reserved_per_animal')}
+    ${application(401, 'Approved')};
+    ${application(402, 'Approved', 302)};
+    ${rejects(application(403, 'Approved'), unique, 'adoption_applications_one_reserved_per_animal')}
   `);
   await db.query(`${application(451)}; ${application(452)};`);
-  const reserve = (id) => `UPDATE adoption_applications SET application_status = 'Reserved', approved_at = now() WHERE application_id = ${id};`;
+  const reserve = (id) => `UPDATE adoption_applications SET application_status = 'Approved', approved_at = now() WHERE application_id = ${id};`;
   const winner = db.openSession(`SET application_name = 'asms_int_winner'; BEGIN; ${reserve(451)}`);
   let loser;
   try {
@@ -244,7 +245,7 @@ test('15 only one Reserved application per animal, including concurrent attempts
     assertReservationConflict(await loser.done);
     assert.equal(await db.query(`
       SELECT application_id || ':' || application_status FROM adoption_applications ORDER BY application_id;
-    `), '451:Reserved\n452:Pending');
+    `), '451:Approved\n452:Pending');
   } finally {
     winner.child.stdin.destroy();
     loser?.child.stdin.destroy();
@@ -262,12 +263,12 @@ test('16 multiple Pending applications can coexist for the same animal', async (
 
 test('17 cancellation releases a reservation and preserves approval history', async () => {
   assert.equal(await db.check(`
-    ${application(401, 'Reserved')};
-    UPDATE adoption_applications SET application_status = 'Cancelled' WHERE application_id = 401;
-    ${application(402, 'Reserved')};
+    ${application(401, 'Approved')};
+    UPDATE adoption_applications SET application_status = 'Cancelled', cancellation_reason = 'Withdrawn' WHERE application_id = 401;
+    ${application(402, 'Approved')};
     SELECT application_status, approved_at IS NOT NULL
     FROM adoption_applications ORDER BY application_id;
-  `), 'Cancelled|t\nReserved|t');
+  `), 'Cancelled|t\nApproved|t');
 });
 
 test('18 invalid application statuses are rejected', () => db.check(`
@@ -285,7 +286,7 @@ test('20 completing with a date requires an approval timestamp', async () => {
   assert.equal(await db.check(`
     ${application(401)};
     ${rejects("UPDATE adoption_applications SET application_status = 'Completed', adoption_completion_date = '2026-11-27' WHERE application_id = 401", constraint, 'adoption_applications_completion_check')}
-    UPDATE adoption_applications SET application_status = 'Reserved', approved_at = TIMESTAMPTZ '2026-11-26 16:00Z'
+    UPDATE adoption_applications SET application_status = 'Approved', approved_at = TIMESTAMPTZ '2026-11-26 16:00Z'
     WHERE application_id = 401;
     UPDATE adoption_applications SET application_status = 'Completed', adoption_completion_date = '2026-11-27'
     WHERE application_id = 401 RETURNING approved_at = TIMESTAMPTZ '2026-11-26 16:00Z';
@@ -306,3 +307,34 @@ test('21 reset tokens expire after 30 minutes and only accept use within their l
 
 registerAuthenticationTests(db);
 registerAnimalTests(db);
+
+registerAdoptionTests(db);
+
+test('Phase 4 upgrades legacy reservations in an independently migrated disposable database', async (context) => {
+  const legacy = new IntegrationDatabase();
+  context.after(() => legacy.cleanUp());
+  const approval = '2026-11-26 16:00:00+00';
+  await legacy.setUp({ beforeAdoptionMigration: async (target) => {
+    await target.query(`
+      ${user(101)};
+      ${animal(301)};
+      UPDATE animals SET adoption_status = 'Reserved' WHERE animal_id = 301;
+      ${application(401, 'Reserved')};
+      ${application(402)};
+      ${application(403, 'Cancelled')};
+      UPDATE adoption_applications SET approved_at = '${approval}' WHERE application_id IN (401, 403);
+      ${adoptionAppointment(301)};
+    `);
+    assert.equal(await target.query("SELECT application_status FROM adoption_applications WHERE application_id = 401;"), 'Reserved');
+  } });
+  assert.equal(await legacy.query(`
+    SELECT application_id, application_status, approved_at = '${approval}', cancellation_reason IS NULL
+    FROM adoption_applications ORDER BY application_id;
+  `), '401|Approved|t|t\n402|Pending||t\n403|Cancelled|t|t');
+  assert.equal(await legacy.query('SELECT adoption_status FROM animals WHERE animal_id = 301;'), 'Reserved');
+  assert.equal(await legacy.query('SELECT application_id FROM adoption_appointments;'), '401');
+  await legacy.check(`
+    ${rejects(application(404, 'Approved'), unique, 'adoption_applications_one_reserved_per_animal')}
+    ${rejects(application(405, 'Reserved'), constraint, 'adoption_applications_status_check')}
+  `);
+});

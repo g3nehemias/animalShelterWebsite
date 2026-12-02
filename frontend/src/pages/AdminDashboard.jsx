@@ -4,6 +4,7 @@ import './AdminDashboard.css';
 
 function AdminDashboard({ onNavigate, onLogout, currentUser, hasPermission }) {
     const { data, loading, error, reload } = useAnimalData('/staff/dashboard/animals');
+    const applications = useAnimalData('/staff/dashboard/applications');
     return (
         <div className="admin-page">
             <aside className="admin-sidebar">
@@ -119,8 +120,10 @@ function AdminDashboard({ onNavigate, onLogout, currentUser, hasPermission }) {
 
                     <div className="admin-stat-card">
                         <h3>Pending Applications</h3>
-                        <p>—</p>
-                        <span>Adoption application workflow pending</span>
+                        <p>{applications.data?.pending ?? '—'}</p>
+                        <span>Awaiting review</span>
+                        {applications.loading && <span role="status">Loading applications…</span>}
+                        {applications.error && <p role="alert">{applications.error} <button onClick={applications.reload}>Retry application metrics</button></p>}
                     </div>
 
                     <div className="admin-stat-card">

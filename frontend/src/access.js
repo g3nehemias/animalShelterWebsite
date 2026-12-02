@@ -34,9 +34,8 @@ export function resolvePage(page, user) {
   }
   if (['home', 'animals', 'animal-details'].includes(page)) return page;
   if (page === 'favorites') return user ? (user.role === 'Adopter' ? page : 'forbidden') : 'login';
-  if (['application', 'applications', 'account'].includes(page)) {
-    return user ? page : 'login';
-  }
+  if (['application', 'applications'].includes(page)) return user ? (user.role === 'Adopter' ? page : 'forbidden') : 'login';
+  if (page === 'account') return user ? page : 'login';
   if (['login', 'forgot-password', 'reset-password', 'activate-account'].includes(page)) return page;
   if (page === 'register' && !user) return page;
   return landingPage(user);

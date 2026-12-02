@@ -1,26 +1,24 @@
 import { useState } from 'react';
+import { readAllPages, useAnimalData } from '../animalData.js';
+import { calendarDate } from '../adoptionDates.js';
+import ApplicationActions from './ApplicationActions.jsx';
+import StatusBadge from './StatusBadge.jsx';
 import './AdminApplications.css';
 
 function AdminApplications ({
-    applications,
     onNavigate,
-    onUpdateStatus,
     onLogout,
     currentUser,
     hasPermission
 }) {
     const [search, setSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState('All');
+    const path = '/staff/applications' + (statusFilter === 'All' ? '' : `?status=${statusFilter}`);
+    const { data, loading, error, reload } = useAnimalData(path, readAllPages);
 
-    const filteredApplications = applications.filter((application) => {
-        const matchesSearch =
-            application.animalName.toLowerCase().includes(search.toLowerCase()) ||
-            String(application.id).includes(search);
-
-        const matchesStatus =
-            statusFilter === 'All' || application.status === statusFilter;
-
-        return matchesSearch && matchesStatus;
+    const filteredApplications = (data ?? []).filter((application) => {
+        return application.animal.name.toLowerCase().includes(search.toLowerCase()) ||
+            String(application.id).includes(search.trim());
     });
 
     return (
@@ -118,63 +116,59 @@ function AdminApplications ({
                     <div className="application-tools">
                         <input 
                             type="text"
+                            aria-label="Search applications"
                             placeholder="Search by animal or application ID..."
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
                         />
 
                         <select
+                            aria-label="Application status"
                             value={statusFilter}
                             onChange={(event) => setStatusFilter(event.target.value)}
                         >
                             <option value="All">All Applications</option>
                             <option value="Pending">Pending</option>
-                            <option value="Accepted">Accepted</option>
+                            <option value="Approved">Approved</option>
                             <option value="Rejected">Rejected</option>
+                            <option value="Cancelled">Cancelled</option>
+                            <option value="Completed">Completed</option>
                         </select>
                     </div>
 
                     <div className="admin-application-list">
-                        {filteredApplications.length === 0 ? (
+                        {loading && <p role="status">Loading applications…</p>}
+                        {error && <p role="alert">{error} <button onClick={reload}>Retry</button></p>}
+                        {data && (filteredApplications.length === 0 ? (
                             <p>No Applications found</p>
                         ) : (
                             filteredApplications.map((application) => (
                                 <div className="admin-application-card" key={application.id}>
                                     <div>
-                                        <h3>{application.animalName}</h3>
+                                        <h3>{application.animal.name}</h3>
                                         <p>Application ID: {application.id}</p>
-                                        <p>Submitted: {application.date}</p>
-                                        <span className={`application-status ${application.status.toLowerCase()}`}>
-                                            {application.status}
-                                        </span>
+                                        <p>Submitted: {calendarDate(application.applicationDate)}</p>
+                                        <StatusBadge status={application.applicationStatus} />
+                                        <details>
+                                            <summary>Applicant details</summary>
+                                            <p>{application.applicantFirstName} {application.applicantLastName}</p>
+                                            <p>{application.applicantEmail} · {application.applicantPhone}</p>
+                                            <p>{application.applicantAddress}, {application.applicantCity}, {application.applicantState} {application.applicantZipCode}</p>
+                                            <p>Housing: {application.housingType} · {application.ownOrRent}</p>
+                                            <p>Current pets: {application.hasPets ? 'Yes' : 'No'}</p>
+                                            <p>Pet experience: {application.petExperience}</p>
+                                            <p>Adoption reason: {application.reason}</p>
+                                            {application.additionalInformation && <p>{application.additionalInformation}</p>}
+                                            <p>Consent: {application.consentConfirmed ? 'Confirmed' : 'Unconfirmed'}</p>
+                                        </details>
+                                        {application.rejectionReason && <p>Rejection reason: {application.rejectionReason}</p>}
+                                        {application.cancellationReason && <p>Cancellation reason: {application.cancellationReason}</p>}
                                     </div>
 
-                                    {hasPermission('applicatrion') && (
-                                        <div className="application-actions">
-                                            <button
-                                                onClick={() => onUpdateStatus(application.id, 'Accepted')}
-                                                disabled={application.status === 'Accepted'}
-                                            >
-                                                Approve
-                                            </button>
-
-                                            <button 
-                                                onClick={() => onUpdateStatus(application.id, 'Rejected')}
-                                                disabled={application.status === 'Rejected'}
-                                            >
-                                                Reject
-                                            </button>
-
-                                            <button
-                                                onClick={() => onUpdateStatus(application.id, 'Pending')}
-                                            >
-                                                Reset
-                                            </button>
-                                        </div>
-                                    )}
+                                    <ApplicationActions application={application} staff onChanged={reload} />
                                 </div>
                             ))
-                        )}
+                        ))}
                     </div>
                 </section>
             </main>

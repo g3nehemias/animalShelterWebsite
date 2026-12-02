@@ -71,10 +71,10 @@
 }
 
 /* Application List */
-.application-list {
+.applications-list {
     display: flex;
     flex-direction: column;
-    gap: 40px;
+    gap: 16px;
 }
 
 .application-card {
@@ -98,30 +98,6 @@
     color: #777777;
     font-size: 14px;
     margin: 5px 0;
-}
-
-/* Application Status */
-.status {
-    display: inline-block;
-    padding: 9px 18px;
-    border-radius: 20px;
-    font-size: 14px;
-    font-weight: bold;
-}
-
-.status.accepted {
-    background-color: #ddefe0;
-    color: #28623a;
-}
-
-.status.pending {
-    background-color: #fff0ce;
-    color: #946b16;
-}
-
-.status.rejected {
-    background-color: #f5ddda;
-    color: #a33a32;
 }
 
 /* Empty Applications */

@@ -155,6 +155,7 @@ function AdminMedicalRecords({
                 <header className="admin-header">
                     <div>
                     <h1>Medical Records</h1>
+                    <p>Medical records demo. Entries are kept for this page session. Veterinary appointments are outside the adoption schedule.</p>
                     <p>
                         Welcome, {currentUser?.firstName || 'User'}.
                         Track animal health, treatments, and vaccinations.

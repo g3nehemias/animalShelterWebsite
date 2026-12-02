@@ -47,6 +47,9 @@ async function stubAccounts(page, { user = null, handlers = {} } = {}) {
     if (method === 'GET' && /^\/animals\/\d+$/.test(path)) return success({ animal: catalog.find(({ id }) => path === `/animals/${id}`) });
     if (method === 'GET' && /^\/me\/favorites\/\d+$/.test(path)) return success({ saved: false });
     if (method === 'GET' && path === '/staff/dashboard/animals') return success({ total: 2, available: 2, adopted: 0 });
+    if (method === 'GET' && path === '/staff/dashboard/applications') {
+      return success({ total: 0, pending: 0, approved: 0, rejected: 0, cancelled: 0, completed: 0 });
+    }
     if (path === '/me' && method === 'GET') return user ? success({ user }) : unauthenticated();
     if (path === '/auth/session/activity' && method === 'POST') return user ? success() : unauthenticated();
     if (path === '/auth/login' && method === 'POST') {
@@ -150,7 +153,10 @@ test('an internal animal picker retries a failed later page without showing part
     'GET /staff/animals?limit=100&page=1': ({ success }) => success({ items: first, total: 102, page: 1, limit: 100 }),
     'GET /staff/animals?limit=100&page=2': ({ success, fail }) => retry
       ? success({ items: last, total: 102, page: 2, limit: 100 })
-      : fail(503, 'CATALOG_UNAVAILABLE', 'Animal references unavailable.')
+      : fail(503, 'CATALOG_UNAVAILABLE', 'Animal references unavailable.'),
+    'GET /staff/adoption-appointments?limit=100&page=1': ({ success }) => success({ items: [], total: 0, page: 1, limit: 100 }),
+    'GET /staff/adoption-appointments/employees': ({ success }) => success({ items: [] }),
+    'GET /staff/applications?animalId=102&limit=100&page=1': ({ success }) => success({ items: [], total: 0, page: 1, limit: 100 })
   } });
   await page.goto('/admin-appointments');
   await page.getByRole('button', { name: '+ Schedule Appointment', exact: true }).click();
@@ -164,6 +170,159 @@ test('an internal animal picker retries a failed later page without showing part
   await expect(picker.locator('option[value="101"]')).toHaveCount(0);
   await picker.selectOption('102');
   await expect(picker).toHaveValue('102');
+});
+
+for (const [action, label, status, nextStatus, reasonLabel] of [
+  ['approve', 'Approve', 'Pending', 'Approved'],
+  ['reject', 'Reject', 'Pending', 'Rejected', 'Rejection reason'],
+  ['cancel', 'Cancel Application', 'Approved', 'Cancelled', 'Cancellation reason'],
+  ['complete', 'Complete Adoption', 'Approved', 'Completed']
+]) {
+  test(`${label} uses a modal with one confirmation action and guards an in-flight submission`, async ({ page }) => {
+    const application = { id: 7, animal: catalog[0], applicationStatus: status, applicationDate: '2026-11-29T00:00:00.000Z' };
+    const path = `/staff/applications/7/${action}`;
+    let releaseResponse;
+    const responseGate = new Promise((resolve) => { releaseResponse = resolve; });
+    const calls = await stubAccounts(page, { user: account('Staff'), handlers: {
+      'GET /staff/applications?limit=100&page=1': ({ success }) => success({ items: [application], total: 1, page: 1, limit: 100 }),
+      [`POST ${path}`]: async ({ body, success }) => {
+        expect(body).toEqual(reasonLabel ? { reason: 'Plans changed' } : null);
+        await responseGate;
+        application.applicationStatus = nextStatus;
+        return success({ application });
+      }
+    } });
+    await page.goto('/admin-applications');
+    const opener = page.getByRole('button', { name: label, exact: true });
+    await opener.click();
+    const dialog = page.getByRole('dialog', { name: label, exact: true });
+    await expect(dialog).toContainText('Luna · Application #7');
+    await expect(dialog.getByRole('button')).toHaveCount(2);
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    await opener.click();
+    const confirm = dialog.getByRole('button', { name: `Confirm ${label}`, exact: true });
+    if (reasonLabel) {
+      await confirm.click();
+      expect(calls.filter((call) => call.path === path)).toHaveLength(0);
+      await dialog.getByLabel(reasonLabel).fill('Plans changed');
+    }
+    try {
+      await confirm.click();
+      await expect(dialog.getByRole('status')).toHaveText('Saving…');
+      await expect(confirm).toBeDisabled();
+      await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled();
+      await dialog.locator('form').dispatchEvent('submit');
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeVisible();
+    } finally {
+      releaseResponse();
+    }
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('.status-badge')).toHaveText(nextStatus);
+    expect(calls.filter((call) => call.path === path)).toHaveLength(1);
+  });
+}
+
+test.describe('local appointment dates', () => {
+  test.use({ timezoneId: 'America/Chicago', locale: 'en-US' });
+
+  test('rescheduling prepopulates local fields and the employee with a single action form open', async ({ page }) => {
+    const appointmentDate = '2031-01-12T02:30:34.567Z';
+    const employee = { id: 4, user: { firstName: 'Jamie', lastName: 'Parker' } };
+    const replacement = { id: 5, user: { firstName: 'Robin', lastName: 'Jones' } };
+    const appointment = {
+      id: 8, animal: catalog[0], applicationId: 7, application: { applicantFirstName: 'Taylor', applicantLastName: 'Moore' },
+      appointmentType: 'Meet and Greet', appointmentStatus: 'Scheduled', appointmentDate, staffId: employee.id, staff: employee
+    };
+    const second = { ...appointment, id: 9, animal: catalog[1] };
+    const calls = await stubAccounts(page, { user: account('Staff'), handlers: {
+      'GET /staff/adoption-appointments?limit=100&page=1': ({ success }) =>
+        success({ items: [appointment, second], total: 2, page: 1, limit: 100 }),
+      'GET /staff/adoption-appointments/employees': ({ success }) => success({ items: [employee, replacement] }),
+      'PATCH /staff/adoption-appointments/8': ({ body, success }) => {
+        Object.assign(appointment, { ...body, staff: replacement });
+        return success({ appointment });
+      }
+    } });
+    await page.goto('/admin-appointments');
+    const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Luna', exact: true }) });
+    await expect(card.locator('time')).toHaveText(/Jan 11, 2031.*8:30 PM CST/);
+    const reschedule = card.getByRole('button', { name: 'Reschedule', exact: true });
+    await reschedule.click();
+    const editor = card.locator('form');
+    const assigned = editor.getByRole('combobox', { name: 'Assigned employee' });
+    await expect(assigned).toHaveValue('4');
+    await expect(editor.getByLabel('Date', { exact: true })).toHaveValue('2031-01-11');
+    await expect(editor.getByLabel('Time', { exact: true })).toHaveValue('20:30');
+    await expect(page.getByRole('button', { name: /Reschedule|Complete Appointment|Edit Notes|Schedule Appointment/ })).toHaveCount(0);
+    await expect(page.getByRole('searchbox', { name: 'Search appointments' })).toBeDisabled();
+    await assigned.selectOption('5');
+    await editor.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(card.getByText('Robin Jones')).toBeVisible();
+    expect(calls.find((call) => call.method === 'PATCH').body).toEqual({ action: 'reschedule', staffId: 5, appointmentDate });
+
+    await reschedule.click();
+    await expect(assigned).toHaveValue('5');
+    await editor.getByLabel('Time', { exact: true }).fill('21:00');
+    await editor.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(card.locator('time')).toHaveText(/Jan 11, 2031.*9:00 PM CST/);
+    expect(calls.filter((call) => call.method === 'PATCH').at(-1).body.appointmentDate).toBe('2031-01-12T03:00:00.000Z');
+  });
+
+  test('adopter navigation stays consistent and date-only records retain their calendar day', async ({ page }) => {
+    const application = {
+      id: 7, animal: catalog[0], applicationStatus: 'Completed', applicationDate: '2026-11-28T00:00:00.000Z',
+      adoptionCompletionDate: '2026-11-29T00:00:00.000Z', appointments: []
+    };
+    await stubAccounts(page, { user: account(), handlers: {
+      'GET /me/applications?page=1': ({ success }) => success({ items: [application], total: 1, page: 1, limit: 25 }),
+      'GET /me/favorites?page=1': ({ success }) => success({ items: [], total: 0, page: 1, limit: 25 })
+    } });
+    const navigation = page.getByRole('navigation', { name: 'Shelter navigation' });
+    const links = ['Home', 'Browse Animals', 'My Applications', 'Favorites', 'Account'];
+    for (const path of ['/', '/animals', '/animals/2', '/account', '/applications', '/favorites']) {
+      await page.goto(path);
+      await expect(navigation.getByRole('button')).toHaveText(links);
+      if (path === '/applications') {
+        await expect(page.getByText('Submitted: 2026-11-28')).toBeVisible();
+        await expect(page.getByText('Adopted on 2026-11-29')).toBeVisible();
+        await expect(page.locator('.status-badge')).toHaveText('Completed');
+      }
+    }
+    await page.goto('/animals/2');
+    await expect(page.getByText('Photo unavailable')).toBeVisible();
+    await expect(page.locator('.status-badge')).toHaveText('Available for Adoption');
+    await page.getByRole('button', { name: 'Apply to Adopt' }).click();
+    await expect(navigation.getByRole('button')).toHaveText(links);
+    await navigation.getByRole('button', { name: 'Favorites' }).click();
+    await expect(navigation.getByRole('button', { name: 'Favorites' })).toHaveAttribute('aria-current', 'page');
+  });
+});
+
+test('browse filters stay compact on a narrow viewport and send every existing query field', async ({ page }) => {
+  const calls = await stubAccounts(page);
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/animals');
+  const filters = page.getByRole('region', { name: 'Animal filters' });
+  await expect(filters).toBeVisible();
+  await expect(filters.locator('input, select')).toHaveCount(9);
+  expect(await filters.evaluate((section) => section.scrollWidth)).toBeLessThanOrEqual(await filters.evaluate((section) => section.clientWidth));
+  const min = filters.getByRole('spinbutton', { name: 'Minimum age in months' });
+  const max = filters.getByRole('spinbutton', { name: 'Maximum age in months' });
+  expect((await min.boundingBox()).y).toBe((await max.boundingBox()).y);
+  for (const [name, value] of [['Search animals', 'Luna'], ['Species', 'Cat'], ['Breed', 'Domestic Shorthair'], ['Location', 'Springfield']]) {
+    await filters.getByRole('searchbox', { name, exact: true }).fill(value);
+  }
+  await filters.getByRole('combobox', { name: 'Gender' }).selectOption('Female');
+  await filters.getByRole('combobox', { name: 'Size' }).selectOption('Small');
+  await filters.getByRole('combobox', { name: 'Adoption status' }).selectOption('Reserved');
+  await min.fill('6');
+  await max.fill('18');
+  await expect.poll(() => Object.fromEntries(new URLSearchParams(calls.filter(({ path }) => path.startsWith('/animals?')).at(-1)?.path.split('?')[1])))
+    .toEqual({ page: '1', status: 'Reserved', q: 'Luna', species: 'Cat', breed: 'Domestic Shorthair', location: 'Springfield',
+      gender: 'Female', size: 'Small', minAge: '6', maxAge: '18' });
 });
 
 test('registers an adopter, handles duplicate email, and requires a separate sign-in', async ({ page }) => {

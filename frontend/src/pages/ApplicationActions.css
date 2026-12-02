@@ -1,0 +1,76 @@
+.application-review-actions,
+.application-confirmation-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: 8px;
+}
+
+.application-review-actions button {
+    padding: 9px 14px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: #315b46;
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
+}
+
+.application-review-actions button:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.application-confirmation {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(28rem, calc(100% - 2rem));
+    padding: 24px;
+    border: 1px solid #d9d1bf;
+    border-radius: 12px;
+    background: #fffefa;
+    color: #363c34;
+    box-shadow: 0 12px 40px #24332c30;
+}
+
+.application-confirmation::backdrop {
+    background: #233b32a0;
+}
+
+.application-confirmation form,
+.application-confirmation label {
+    display: grid;
+    gap: 10px;
+}
+
+.application-confirmation form > h2 {
+    font-size: 1.25rem;
+    color: #315b46;
+}
+
+.application-confirmation form > p {
+    color: inherit;
+    font-size: 1rem;
+    margin: 0;
+}
+
+.application-confirmation textarea {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid #aaa696;
+    border-radius: 6px;
+    font: inherit;
+    resize: vertical;
+}
+
+.application-confirmation-actions {
+    justify-content: flex-end;
+    margin-top: 4px;
+}
+
+.application-confirmation .application-confirmation-cancel {
+    background: #eeebe2;
+    border-color: #d9d1bf;
+    color: #315b46;
+}

@@ -107,7 +107,7 @@ model AdoptionApplication {
   userId                Int      @map("user_id")
   animalId              Int      @map("animal_id")
   applicationDate       DateTime @map("application_date") @db.Date
-  // The initial migration's SQL CHECK defines the allowed application statuses.
+  // A SQL CHECK defines the allowed application statuses.
   applicationStatus     String   @map("application_status") @db.VarChar(30)
   additionalInformation String?  @map("additional_information")
 
@@ -128,6 +128,7 @@ model AdoptionApplication {
 
   consentConfirmedAt     DateTime? @map("consent_confirmed_at") @db.Timestamptz(3)
   rejectionReason        String?   @map("rejection_reason")
+  cancellationReason     String?   @map("cancellation_reason")
   reviewedAt             DateTime? @map("reviewed_at") @db.Timestamptz(3)
   reviewedByStaffId      Int?      @map("reviewed_by_staff_id")
   approvedAt             DateTime? @map("approved_at") @db.Timestamptz(3)
@@ -140,7 +141,7 @@ model AdoptionApplication {
 
   // Supplies the composite FK target that keeps appointment and application animals equal.
   @@unique([id, animalId])
-  @@unique([animalId], map: "adoption_applications_one_reserved_per_animal", where: { applicationStatus: "Reserved" })
+  @@unique([animalId], map: "adoption_applications_one_reserved_per_animal", where: { applicationStatus: "Approved" })
   @@index([userId])
   @@index([animalId])
   @@index([reviewedByStaffId])
