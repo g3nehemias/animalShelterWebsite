@@ -237,7 +237,7 @@ function AdminAnimals({
                     </button>
                 </section>
 
-                {hasPermission('animal') && showForm && (
+                {hasPermission('animals') && showForm && (
                     <section className="animal-form-card">
                         <h2>{editingAnimal ? 'Edit Animal' : 'Add New Animal'}</h2>
 
@@ -388,6 +388,12 @@ function AdminAnimals({
                                         <p>Size: {animal.size}</p>
 
                                         <div className="admin-animal-actions">
+                                            <button
+                                                type="button"
+                                                onClick={() => onNavigate('admin-animal-profile', animal)}
+                                            >
+                                                View
+                                            </button>
                                             {hasPermission('animals') && (
                                                 <>
                                                     <button onClick={() => openEditForm(animal)}>

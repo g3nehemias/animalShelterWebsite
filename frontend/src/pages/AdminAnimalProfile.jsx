@@ -423,69 +423,7 @@ function AdminAnimalProfile({
                             <h2>Medical Records</h2>
                             <p>Medical history and treatments for {animal.name}.</p>
                         </div>
-
-                        <button onClick={() => setShowMedicalForm(!showMedicalForm)}>
-                            {showMedicalForm ? 'Cancel' : '+ Add Record'}
-                        </button>
                     </div>
-
-                    {showMedicalForm && (
-                        <form className="profile-entry-form" onSubmit={handleMedicalSubmit}>
-                            <div className="profile-form-grid">
-                                <div>
-                                    <label>Date</label>
-                                    <input
-                                        type="date"
-                                        name="date"
-                                        value={medicalForm.date}
-                                        onChange={handleMedicalChange}
-                                        required
-                                    />
-                                </div>
-                                <div>
-                                    <label>Record Type</label>
-                                    <select
-                                        name="type"
-                                        value={medicalForm.type}
-                                        onChange={handleMedicalChange}
-                                    >
-                                        <option>Checkup</option>
-                                        <option>Vaccination</option>
-                                        <option>Treatment</option>
-                                        <option>Surgery</option>
-                                        <option>Other</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label>Veterinarian</label>
-                                    <input
-                                        name="veterinarian"
-                                        value={medicalForm.veterinarian}
-                                        onChange={handleMedicalChange}
-                                        required
-                                    />
-                                </div>
-                                <div>
-                                    <label>Treatment</label>
-                                    <input
-                                        name="treatment"
-                                        value={medicalForm.treatment}
-                                        onChange={handleMedicalChange}
-                                        required
-                                    />
-                                </div>
-                                <div className="profile-full-width">
-                                    <label>Notes</label>
-                                    <textarea
-                                        name="notes"
-                                        value={medicalForm.notes}
-                                        onChange={handleMedicalChange}
-                                    />
-                                </div>
-                            </div>
-                            <button type="submit">Save Medical Record</button>
-                        </form>
-                    )}
 
                     {medicalRecords.length === 0 ? (
                         <p className="profile-empty-state">No medical records have been added for this animal.</p>
