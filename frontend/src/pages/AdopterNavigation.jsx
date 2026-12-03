@@ -2,7 +2,9 @@ export default function AdopterNavigation({ user, onNavigate, currentPage, dashb
     const links = dashboard ? [['admin-dashboard', 'Dashboard']] : [
         ['home', 'Home'],
         ['animals', 'Browse Animals'],
-        ...(user?.role === 'Adopter' ? [['applications', 'My Applications'], ['favorites', 'Favorites']] : [])
+        ['volunteer', 'Volunteer'],
+        ...(user?.role === 'Adopter' ? [['applications', 'My Applications'], ['favorites', 'Favorites'],
+            ['volunteer-schedule', 'My Volunteer Schedule']] : [])
     ];
     links.push(user ? ['account', 'Account'] : ['login', 'Sign In']);
 
@@ -11,7 +13,8 @@ export default function AdopterNavigation({ user, onNavigate, currentPage, dashb
             <div className="navbar-brand">Animal Shelter Management System</div>
             <div className="navbar-links">
                 {links.map(([page, label]) => (
-                    <button key={page} type="button" aria-current={page === currentPage ? 'page' : undefined}
+                    <button key={page} type="button"
+                        aria-current={page === currentPage || (page === 'volunteer' && currentPage === 'volunteer-application') ? 'page' : undefined}
                         onClick={() => onNavigate(page)}>{label}</button>
                 ))}
             </div>

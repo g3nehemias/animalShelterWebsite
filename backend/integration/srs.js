@@ -51,4 +51,7 @@ export const expectedPrimaryKeys = [
   'sessions.session_id_hash',
   'favorite_animals.user_id',
   'favorite_animals.animal_id',
+  'volunteer_applications.application_id',
+  'volunteer_opportunities.opportunity_id',
+  'volunteer_assignments.assignment_id',
 ];

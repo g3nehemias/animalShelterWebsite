@@ -84,7 +84,7 @@ npm.cmd audit
 
 Select a local Docker context before running the suite and unset `DOCKER_HOST` if set. The runner accepts Windows Docker Desktop's local engine pipes, standard Docker Engine sockets on Linux (including the current user's rootless socket), and Docker Desktop's standard Unix sockets on macOS and Linux. Remote contexts, TCP Docker endpoints, and unrecognized sockets are rejected. The selected context is checked and the resolved local endpoint is pinned for the run.
 
-The runner checks the ASMS container identity, Compose labels, IPv4 loopback binding, configured host port, and PostgreSQL major version. It creates a fresh `asms_integration_<random hex>` database from `template0` through the container socket, then verifies the isolated database and cluster identity over TCP before applying all four migrations with the isolated [Prisma test configuration](integration/prisma.config.mjs). It uses the `postgres` maintenance database for test database creation and cleanup. Test statements run only against the generated database. The runner drops it and verifies its removal. It prints the isolated target and test results without credentials. It requires local Docker access and a PostgreSQL role that can create databases in the ASMS instance.
+The runner checks the ASMS container identity, Compose labels, IPv4 loopback binding, configured host port, and PostgreSQL major version. It creates a fresh `asms_integration_<random hex>` database from `template0` through the container socket, then verifies the isolated database and cluster identity over TCP before applying all five migrations with the isolated [Prisma test configuration](integration/prisma.config.mjs). It uses the `postgres` maintenance database for test database creation and cleanup. Test statements run only against the generated database. The runner drops it and verifies its removal. It prints the isolated target and test results without credentials. It requires local Docker access and a PostgreSQL role that can create databases in the ASMS instance.
 
 ### Applying the Phase 3 migration to development after approval
 
@@ -156,7 +156,37 @@ if ($LASTEXITCODE -ne 0) { throw 'Migration deployment failed.' }
 npm.cmd run prisma:generate
 ```
 
-The PostgreSQL suite exercises all four migrations on a fresh database and the Phase 4 upgrade on a second disposable database populated after the first three migrations. It verifies existing reservation metadata and appointment links, database and API concurrency, role and ownership checks, release after cancellation, unrelated pending cancellation, status history, and dashboard counts. The live browser suite uses a separate verified disposable database and compares primary database fingerprints with read-only snapshots.
+The PostgreSQL suite exercises the full migration chain on a fresh database and the Phase 4 upgrade on a second disposable database populated after the first three migrations. It verifies existing reservation metadata and appointment links, database and API concurrency, role and ownership checks, release after cancellation, unrelated pending cancellation, status history, and dashboard counts. The live browser suite uses a separate verified disposable database and compares primary database fingerprints with read-only snapshots.
+
+## Volunteer management
+
+The fifth migration, `20261201000000_volunteer_management`, adds three tables linked to the existing User and Staff records. `VolunteerApplication` stores an account name and email snapshot, application answers, policy agreement, and separate review and revocation metadata. `VolunteerOpportunity` stores one dated shift and its publication, closure, and cancellation metadata. `VolunteerAssignment` links a volunteer and their approved application to a shift and records who scheduled it and how it ended. The composite enrollment foreign key ensures the assignment matches the applicant. PostgreSQL checks status metadata and positive capacity, enforces one pending or approved application per user and one non-cancelled assignment per user and shift, and protects all three tables from deletion and truncation.
+
+Only active Adopters can apply or be assigned. Managers and Administrators review applications, publish opportunities, and schedule volunteers. Public listings return future published shifts with open places. Assignment creation rechecks capacity, eligibility, and overlaps after locking the related accounts and opportunity. Shift conflicts use half-open intervals, so adjacent shifts are valid. A shift uses Central wall-clock input and is stored as an instant. Enter the next date for an overnight end. The API reports invalid, nonexistent, and ambiguous local times as validation errors.
+
+Rejected and withdrawn applicants can reapply immediately. Revoked applicants can reapply at or after 30 elapsed days from their most recent revocation. The API checks the deadline under the same account lock used for application review and submission.
+
+Cancelling an opportunity or revoking enrollment cancels that record's affected future assignments in the same transaction. A database hook handles Adopter account deactivation and transition to an internal role, including session and unused-token revocation. The hook resolves shelter tables ahead of temporary relations. The existing internal accounts API keeps its employee scope. The hook attributes its audit entries to the system, and API decisions use the authenticated actor. Underway assignments stay available for management follow-up. Reactivating an Adopter with approved enrollment restores eligibility for new assignments.
+
+### Applying the Phase 5 migration to development after approval
+
+From `backend/`, verify the intended database and confirm the Phase 5 migration is the sole pending migration. Prisma reports a nonzero status while a migration is pending.
+
+```powershell
+npm.cmd run db:verify
+npm.cmd exec -- prisma migrate status
+```
+
+After approval for the verified target, deploy and regenerate the client, then restart the API.
+
+```powershell
+npm.cmd exec -- prisma migrate deploy
+if ($LASTEXITCODE -ne 0) { throw 'Migration deployment failed.' }
+npm.cmd run prisma:generate
+npm.cmd run dev
+```
+
+For workflow verification, use a disposable database. Check `GET /api/v1/volunteer-opportunities` before publication, after publication, after filling the shift, and after releasing a seat. Run the integration suite for concurrency, retention, automatic cancellation and rollback checks. The live frontend suite exercises the browser flow with its own disposable database. See the [volunteer API contract](src/modules/README.md#volunteer-management).
 
 ## Authentication settings and initial Administrator
 

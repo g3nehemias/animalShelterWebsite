@@ -9,6 +9,7 @@ import { expectedPrimaryKeys, expectedSrsColumns, srsForeignKeys } from './srs.j
 import { registerAuthenticationTests } from './authentication.js';
 import { registerAnimalTests } from './animal-catalog.js';
 import { registerAdoptionTests } from './adoption.js';
+import { registerVolunteerTests } from './volunteer.js';
 
 const db = new IntegrationDatabase();
 const unique = '23505';
@@ -90,7 +91,7 @@ test('runtime Prisma client connects to the isolated database and serves readine
   }
 });
 
-test('01 all original public tables and the favorites table exist', async () => {
+test('01 all original public tables and the approved extension tables exist', async () => {
   const rows = await db.query(`
     SELECT table_name FROM information_schema.tables
       WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY table_name;
@@ -309,6 +310,7 @@ registerAuthenticationTests(db);
 registerAnimalTests(db);
 
 registerAdoptionTests(db);
+registerVolunteerTests(db);
 
 test('Phase 4 upgrades legacy reservations in an independently migrated disposable database', async (context) => {
   const legacy = new IntegrationDatabase();

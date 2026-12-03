@@ -77,6 +77,106 @@ async function signIn(page, candidate = password) {
   await page.getByRole('button', { name: 'Sign In', exact: true }).click();
 }
 
+const volunteerListing = (items) => ({ items, total: items.length, page: 1, limit: 25 });
+const volunteerApplicationListing = (items, canApply, reapplyAt = null) =>
+  ({ ...volunteerListing(items), eligibility: { canApply, reapplyAt } });
+
+test.describe('volunteer workflows', () => {
+  test.use({ timezoneId: 'America/Los_Angeles' });
+
+  test('public listings use Central Time on a narrow screen and continue to sign-in', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await stubAccounts(page, { handlers: {
+      'GET /volunteer-opportunities?page=1': ({ success }) => success(volunteerListing([{
+        id: 1, title: 'Overnight kennel care', startsAt: '2037-07-03T03:00:00Z', endsAt: '2037-07-03T07:00:00Z',
+        description: 'Assist overnight', duties: 'Prepare food', location: 'Shelter', remainingCapacity: 1
+      }])),
+      'GET /me/volunteer-applications?page=1': ({ success }) => success(volunteerApplicationListing([], true))
+    } });
+    await page.goto('/home');
+    await page.getByRole('button', { name: 'Volunteer', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Overnight kennel care' })).toBeVisible();
+    await expect(page.locator('time').first()).toContainText('10:00:00 PM CDT');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    await expect(page.getByRole('button', { name: /book/i })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Sign In to Apply' }).click();
+    await signIn(page);
+    await expect(page.getByRole('heading', { name: 'Apply to Volunteer' })).toBeVisible();
+  });
+
+  test('Staff cannot see Volunteer Management or open its route', async ({ page }) => {
+    const calls = await stubAccounts(page, { user: account('Staff') });
+    await page.goto('/admin-dashboard');
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Volunteer Management' })).toHaveCount(0);
+    await page.goto('/admin-volunteers');
+    await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
+    expect(calls.some(({ path }) => path.startsWith('/staff/volunteer-'))).toBe(false);
+  });
+
+  test('application submission prevents competing requests and displays withdrawn history', async ({ page }) => {
+    const path = '/me/volunteer-applications';
+    const item = { id: 1, submittedAt: '2037-01-01T16:00:00Z', status: 'Pending' };
+    let visible = [];
+    let allowSubmit;
+    const submitting = new Promise((resolve) => { allowSubmit = resolve; });
+    const calls = await stubAccounts(page, { user: account(), handlers: {
+      [`GET ${path}?page=1`]: ({ success }) => success(volunteerApplicationListing(visible, visible[0]?.status !== 'Pending')),
+      [`POST ${path}`]: async ({ success }) => {
+        await submitting;
+        visible = [item];
+        return success({ application: item }, 201);
+      },
+      [`POST ${path}/1/withdraw`]: ({ success }) => {
+        visible = [{ ...item, status: 'Withdrawn' }];
+        return success({ application: visible[0] });
+      }
+    } });
+    await page.goto('/volunteer-application');
+    await expect(page.getByLabel('Full name')).toHaveAttribute('readonly', '');
+    await page.getByLabel('Availability').fill('Mon/Wed');
+    await page.getByLabel('Areas of interest').fill('Shelter care');
+    await page.getByLabel('Reason for volunteering').fill('Support my community');
+    await page.getByRole('checkbox').check();
+    const submit = page.getByRole('button', { name: 'Submit Volunteer Application' });
+    await submit.click();
+    await expect(submit).toBeDisabled();
+    allowSubmit();
+    await expect(page.getByText('Pending', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Withdraw Application', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirm Withdraw Application' }).click();
+    await expect(page.getByText('Withdrawn', { exact: true })).toBeVisible();
+    await expect(submit).toBeEnabled();
+    const posts = calls.filter((call) => call.method === 'POST' && call.path === path);
+    expect(posts).toHaveLength(1);
+    expect(posts[0].body).toEqual({ phone: contact.phone, availability: 'Mon/Wed',
+      interests: 'Shelter care', reason: 'Support my community', policyAgreed: true });
+  });
+
+  test('a revoked applicant sees the Central Time eligibility date and can refresh when eligible', async ({ page }) => {
+    const reapplyAt = '2037-02-12T16:00:00.000Z';
+    const record = { id: 5, status: 'Revoked', submittedAt: '2037-01-01T16:00:00Z', revocationReason: 'Enrollment ended' };
+    let canApply = false;
+    await stubAccounts(page, { user: account(), handlers: {
+      'GET /me/volunteer-applications?page=1': ({ success }) =>
+        success(volunteerApplicationListing([record], canApply, canApply ? null : reapplyAt))
+    } });
+    await page.goto('/volunteer-application');
+    const notice = page.getByRole('status').filter({ hasText: 'You can reapply' });
+    await expect(notice.locator('time')).toHaveAttribute('datetime', reapplyAt);
+    await expect(notice).toContainText(/Feb 12, 2037.*10:00:00 AM CST/);
+    const submit = page.getByRole('button', { name: 'Submit Volunteer Application' });
+    await expect(submit).toHaveCount(0);
+    canApply = true;
+    await Promise.all([
+      page.waitForResponse((response) => response.url().endsWith('/api/v1/me/volunteer-applications?page=1') && response.ok()),
+      page.getByRole('button', { name: 'Refresh Eligibility' }).click()
+    ]);
+    await expect(submit).toBeEnabled();
+    await expect(notice).toHaveCount(0);
+  });
+});
+
 test('rejects a bad login, signs in with real request data, restores the profile and logs out', async ({ page }) => {
   const calls = await stubAccounts(page);
   await page.goto('/');
@@ -281,7 +381,7 @@ test.describe('local appointment dates', () => {
       'GET /me/favorites?page=1': ({ success }) => success({ items: [], total: 0, page: 1, limit: 25 })
     } });
     const navigation = page.getByRole('navigation', { name: 'Shelter navigation' });
-    const links = ['Home', 'Browse Animals', 'My Applications', 'Favorites', 'Account'];
+    const links = ['Home', 'Browse Animals', 'Volunteer', 'My Applications', 'Favorites', 'My Volunteer Schedule', 'Account'];
     for (const path of ['/', '/animals', '/animals/2', '/account', '/applications', '/favorites']) {
       await page.goto(path);
       await expect(navigation.getByRole('button')).toHaveText(links);

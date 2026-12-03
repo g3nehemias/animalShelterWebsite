@@ -59,8 +59,8 @@ function live(name, run) {
     try {
       await withLiveServers(isolated, database, async (servers) => {
         const contexts = [];
-        const newPage = async () => {
-          const context = await browser.newContext({ baseURL: servers.origin });
+        const newPage = async (options = {}) => {
+          const context = await browser.newContext({ baseURL: servers.origin, ...options });
           contexts.push(context);
           context.setDefaultTimeout(7_000);
           context.setDefaultNavigationTimeout(12_000);
@@ -77,6 +77,103 @@ function live(name, run) {
     }
   });
 }
+
+live('volunteer enrollment, publication, assignment and cancellation persist through the real frontend', async ({ newPage }) => {
+  const publicPage = await newPage({ timezoneId: 'America/Los_Angeles' });
+  const adopter = await newPage({ timezoneId: 'America/New_York' });
+  const admin = await newPage({ timezoneId: 'America/Los_Angeles' });
+  const title = 'Live Volunteer Overnight Care';
+  const email = testAddress('volunteer-workflow');
+  const password = testPassword();
+  const me = '/me/volunteer-applications';
+  const applications = '/staff/volunteer-applications';
+  const opportunities = '/staff/volunteer-opportunities';
+  const assignments = '/staff/volunteer-assignments';
+  await goto(publicPage, '/volunteer');
+  await expect(heading(publicPage, 'Volunteer')).toBeVisible();
+  await expect(publicPage.getByText('There are no open shifts right now.')).toBeVisible();
+  await register(adopter, email, password);
+  assert.equal(await signIn(adopter, email, password), 200);
+  await button(adopter, 'Volunteer').click();
+  await button(adopter, 'Volunteer Application').click();
+  await expect(adopter.getByLabel('Email', { exact: true })).toHaveValue(email);
+  await adopter.getByLabel('Availability').fill('Evenings');
+  await adopter.getByLabel('Areas of interest').fill('Animal care');
+  await adopter.getByLabel('Reason for volunteering').fill('Support shelter operations');
+  await adopter.getByRole('checkbox').check();
+  assert.equal(await withResponse(adopter, 'POST', me, () => button(adopter, 'Submit Volunteer Application').click()), 201);
+  await expect(adopter.getByText('Pending', { exact: true })).toBeVisible();
+  assert.equal(await apiStatus(adopter, applications), 403);
+  const enrollment = await database.client.volunteerApplication.findFirstOrThrow({ where: { applicantEmail: email } });
+
+  await goto(admin, '/login');
+  assert.equal(await signIn(admin, administrator.email, administrator.password), 200);
+  await button(admin, 'Volunteer Management').click();
+  await button(admin, 'Approve').click();
+  assert.equal(await withResponse(admin, 'POST', `${applications}/${enrollment.id}/approve`,
+    () => button(admin, 'Confirm Approve').click()), 200);
+  await adopter.reload({ waitUntil: 'domcontentloaded' });
+  await expect(adopter.getByText('Approved', { exact: true })).toBeVisible();
+
+  await button(admin, 'Opportunities').click();
+  for (const [name, value] of Object.entries({
+    Title: title, Location: 'Main Shelter', Description: 'Support overnight animal care',
+    Duties: 'Prepare food and tidy supplies', 'Shift start (Central Time)': `${futureDate(2)}T18:00`,
+    'Shift end (Central Time)': `${futureDate(3)}T04:00`, Capacity: '1'
+  })) await admin.getByLabel(name, { exact: true }).fill(value);
+  assert.equal(await withResponse(admin, 'POST', opportunities, () => button(admin, 'Create Draft').click()), 201);
+  const opportunityCard = admin.getByRole('article').filter({ has: heading(admin, title) });
+  await expect(opportunityCard.getByText('Draft', { exact: true })).toBeVisible();
+  await publicPage.reload({ waitUntil: 'domcontentloaded' });
+  await expect(publicPage.getByText('There are no open shifts right now.')).toBeVisible();
+  const shift = await database.client.volunteerOpportunity.findFirstOrThrow({ where: { title } });
+  await button(admin, 'Publish').click();
+  assert.equal(await withResponse(admin, 'POST', `${opportunities}/${shift.id}/publish`, () => button(admin, 'Confirm Publish').click()), 200);
+  await publicPage.reload({ waitUntil: 'domcontentloaded' });
+  await expect(heading(publicPage, title)).toBeVisible();
+  await expect(publicPage.locator('time').first()).toContainText(/6:00:00 PM C[DS]T/);
+
+  await button(admin, 'Assignments').click();
+  await admin.getByLabel('Approved volunteer').selectOption(String(enrollment.userId));
+  await admin.getByLabel('Published shift').selectOption(String(shift.id));
+  assert.equal(await withResponse(admin, 'POST', assignments, () => button(admin, 'Schedule Assignment').click()), 201);
+  await expect(opportunityCard.getByText('Scheduled', { exact: true })).toBeVisible();
+  await publicPage.reload({ waitUntil: 'domcontentloaded' });
+  await expect(publicPage.getByText('There are no open shifts right now.')).toBeVisible();
+  await button(adopter, 'My Volunteer Schedule').click();
+  await expect(heading(adopter, title)).toBeVisible();
+  await expect(adopter.locator('time').first()).toContainText(/6:00:00 PM C[DS]T/);
+  const scheduled = await database.client.volunteerAssignment.findFirstOrThrow({ where: { opportunityId: shift.id } });
+  await button(adopter, 'Cancel Assignment').click();
+  await adopter.getByLabel('Cancellation reason').fill('Schedule conflict');
+  assert.equal(await withResponse(adopter, 'POST', `/me/volunteer-assignments/${scheduled.id}/cancel`,
+    () => button(adopter, 'Confirm Cancel Assignment').click()), 200);
+  await expect(adopter.getByRole('article').getByText('Cancelled', { exact: true })).toBeVisible();
+  await publicPage.reload({ waitUntil: 'domcontentloaded' });
+  await expect(heading(publicPage, title)).toBeVisible();
+
+  await admin.reload({ waitUntil: 'domcontentloaded' });
+  await button(admin, 'Assignments').click();
+  await admin.getByLabel('Approved volunteer').selectOption(String(enrollment.userId));
+  await admin.getByLabel('Published shift').selectOption(String(shift.id));
+  assert.equal(await withResponse(admin, 'POST', assignments, () => button(admin, 'Schedule Assignment').click()), 201);
+  await button(admin, 'Applications').click();
+  await button(admin, 'Revoke Enrollment').click();
+  await admin.getByLabel('Revocation reason').fill('Enrollment ended');
+  assert.equal(await withResponse(admin, 'POST', `${applications}/${enrollment.id}/revoke`,
+    () => button(admin, 'Confirm Revoke Enrollment').click()), 200);
+  await adopter.reload({ waitUntil: 'domcontentloaded' });
+  await expect(adopter.getByRole('article').getByText('Cancelled', { exact: true })).toHaveCount(2);
+  await expect(adopter.getByText('Volunteer enrollment revoked.')).toBeVisible();
+  await button(adopter, 'Volunteer').click();
+  await button(adopter, 'Volunteer Application').click();
+  const revoked = await database.client.volunteerApplication.findUniqueOrThrow({ where: { id: enrollment.id } });
+  const eligibility = statusMessage(adopter, 'You can reapply 30 days after');
+  await expect(eligibility.locator('time')).toHaveAttribute('datetime',
+    new Date(+revoked.revokedAt + 30 * 24 * 60 * 60 * 1000).toISOString());
+  await expect(eligibility).toContainText(/C[DS]T/);
+  await expect(button(adopter, 'Submit Volunteer Application')).toHaveCount(0);
+});
 
 const heading = (page, name) => page.getByRole('heading', { name, exact: true });
 const button = (page, name) => page.getByRole('button', { name, exact: true });
@@ -520,6 +617,6 @@ live('adopter submission, employee approval, appointments and completed history 
     () => button(staff, 'Confirm Archive').click()), 200);
   await adopter.reload({ waitUntil: 'domcontentloaded' });
   await expect(heading(adopter, animal.name)).toBeVisible();
-  await expect(owned.getByText('Completed', { exact: true })).toBeVisible();
+  await expect(owned.locator('.application-card-status').getByText('Completed', { exact: true })).toBeVisible();
   assert.equal(await apiStatus(adopter, `/animals/${animal.id}`), 404);
 });

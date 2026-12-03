@@ -91,12 +91,12 @@ Recovery and activation links target `/reset-password#token=...` and `/activate-
 
 | Role | Self-service | Shelter operations | Staff schedules and volunteer management | Internal accounts |
 | --- | --- | --- | --- | --- |
-| Adopter | Own profile, session, and recovery | — | — | — |
+| Adopter | Own profile, session, recovery, and volunteer records | — | — | — |
 | Staff | Own profile, session, and recovery | Yes | — | — |
 | Manager | Own profile, session, and recovery | Yes | Yes | — |
 | Administrator | Own profile, session, and recovery | Yes | Yes | Yes |
 
-Shelter operations, scheduling, volunteer management, and adopter resource grants are available to future routes through middleware. Internal accounts require an existing Staff row and active employment for sign-in and session authorization. Veterinarian eligibility is an independent Staff flag, with active employment required for veterinarian-specific actions. Internal `Admin*` React components represent shared shelter operations. Middleware checks the current account, canonical role, and ownership from the server.
+Shelter operations, scheduling, volunteer management, and adopter resource grants are enforced through middleware. Internal accounts require an existing Staff row and active employment for sign-in and session authorization. Veterinarian eligibility is an independent Staff flag, with active employment required for veterinarian-specific actions. Internal `Admin*` React components represent shared shelter operations. Middleware checks the current account, canonical role, and ownership from the server.
 
 ## Implementation boundaries
 
@@ -155,3 +155,40 @@ All paths in this section are relative to `/api/v1`. Reads require the session c
 Application lists accept `page`, `limit`, `animalId`, and `status`. Appointment lists also accept `applicationId`. Appointment types are Meet and Greet, Adoption Interview, and Adoption Pickup. Owners see appointment time, type and status. Staff views also show assignment, notes and outcome. Applicant details are excluded from public animal responses.
 
 Invalid input returns 400, forbidden access returns 403, and invalid transitions or competing reservation attempts return 409. The [backend README](../../README.md#adoption-reservation-workflow) describes the lifecycle, audit behavior, and database migration.
+
+## Volunteer management
+
+All endpoints use the `/api/v1` prefix. Self-service requires an active Adopter session. Management requires an active Manager or Administrator session and Staff record. All writes use the approved browser origin and session-bound CSRF token. Responses use `Cache-Control: no-store`.
+
+| Method and path | Access | Input and result |
+|---|---|---|
+| `GET /volunteer-opportunities` | Public | Future published shifts with available capacity. Includes title, description, duties, location, time, special instructions, and remaining places. |
+| `GET /me/volunteer-applications` | Adopter | Owned application history. Optional `status`. |
+| `POST /me/volunteer-applications` | Adopter | Create an application. Returns `201 {application}`. |
+| `POST /me/volunteer-applications/:id/withdraw` | Adopter, owner | Withdraw a pending application. Returns `{application}`. |
+| `GET /me/volunteer-assignments` | Adopter | Owned schedule and history, including after enrollment revocation. Optional `status`. |
+| `POST /me/volunteer-assignments/:id/cancel` | Adopter, owner | Cancel an upcoming scheduled assignment with `{reason}`. Returns `{assignment}`. |
+| `GET /staff/volunteer-applications` | Management | Application history. Optional `status` or `eligible=true` for current active approved Adopters. |
+| `POST /staff/volunteer-applications/:id/approve` | Management | Approve a pending application from an active Adopter. |
+| `POST /staff/volunteer-applications/:id/reject` | Management | Reject a pending application with `{reason}`. |
+| `POST /staff/volunteer-applications/:id/revoke` | Management | Revoke approved enrollment with `{reason}` and cancel affected future assignments. |
+| `GET /staff/volunteer-opportunities` | Management | Management listing including drafts and scheduled assignment counts. Optional `status` and `upcoming=true`. |
+| `POST /staff/volunteer-opportunities` | Management | Create a draft. Returns `201 {opportunity}`. |
+| `PATCH /staff/volunteer-opportunities/:id` | Management | Edit a nonempty subset of opportunity fields. Returns `{opportunity}`. |
+| `POST /staff/volunteer-opportunities/:id/publish` | Management | Publish a draft. |
+| `POST /staff/volunteer-opportunities/:id/close` | Management | Close a published shift to new assignments. |
+| `POST /staff/volunteer-opportunities/:id/cancel` | Management | Cancel a draft, published, or closed shift with `{reason}` and cancel affected future assignments. |
+| `GET /staff/volunteer-assignments` | Management | Assignment history with volunteer and shift references. Optional `status`, `userId`, and `opportunityId`. |
+| `POST /staff/volunteer-assignments` | Management | Schedule with `{userId, opportunityId}`. Returns `201 {assignment}`. |
+| `POST /staff/volunteer-assignments/:id/cancel` | Management | Cancel a scheduled assignment with `{reason}`. |
+| `POST /staff/volunteer-assignments/:id/complete` | Management | Complete a scheduled assignment at or after shift end. |
+
+All lists return `{items,page,limit,total}`. Page defaults to 1 and accepts 1–10,000. Limit defaults to 25 and accepts 1–100. Transitions return the updated record under `application`, `opportunity`, or `assignment`. Reject, revoke, and cancel reasons accept 1–500 characters.
+
+The owned application list also returns `eligibility: {canApply, reapplyAt}` across all history, independent of pagination and status filters. `reapplyAt` is an ISO timestamp during a revocation waiting period and otherwise `null`. Rejected and withdrawn applicants can reapply immediately. For revoked applicants, the first allowed instant is 30 elapsed days after the most recent `revokedAt`. A premature submission returns `409 VOLUNTEER_REAPPLICATION_WAIT` with the eligibility timestamp in the message.
+
+Application submissions use `phone`, `availability`, `interests`, `reason`, `policyAgreed: true`, and optional `experience` and `additionalInformation`. The API takes the applicant name, email, and user ID from the authenticated account. Opportunity fields are `title`, `description`, `duties`, `location`, `startsAtLocal`, `endsAtLocal`, positive integer `capacity`, and optional nullable `specialInstructions`. Time input uses Central wall-clock values such as `2030-07-12T22:00` and `2030-07-13T02:00`. Responses return `startsAt` and `endsAt` as ISO 8601 instants.
+
+Validation errors return 400, account access failures return 401 or 403, and missing or unowned records return 404. Invalid transitions, duplicate open applications, ineligible assignment targets, full shifts, and overlaps return 409. Audit events identify the action, record, and authenticated actor or system. Application answers and free-text decision reasons stay in the private tables.
+
+Management changes recheck actor access under the existing account lock. Scheduling then locks the Adopter and opportunity before rechecking constraints. Cascades lock affected assignment rows in ID order and share the transaction of the triggering change. The database hook covers Adopter account status and role changes while the existing internal account routes retain their employee scope.

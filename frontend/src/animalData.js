@@ -26,16 +26,16 @@ export function animalQuery(path, filters) {
   return `${path}?${params}`;
 }
 
-export async function readAllPages(path, cancelled) {
-  const getPage = (page) => accountApi.readAnimalData(`${path}${path.includes('?') ? '&' : '?'}limit=100&page=${page}`);
+export async function readAllPages(path, cancelled, read = accountApi.readAnimalData) {
+  const getPage = (page) => read(`${path}${path.includes('?') ? '&' : '?'}limit=100&page=${page}`);
   const firstPage = await getPage(1);
-  const animals = [...firstPage.items];
+  const items = [...firstPage.items];
   const lastPage = Math.ceil(firstPage.total / firstPage.limit);
   for (let page = 2; page <= lastPage && !cancelled(); page += 1) {
-    const { items } = await getPage(page);
-    animals.push(...items);
+    const next = await getPage(page);
+    items.push(...next.items);
   }
-  return animals;
+  return items;
 }
 
 export function useAnimalReferences(enabled = true) {

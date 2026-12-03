@@ -1,0 +1,170 @@
+.volunteer-page {
+    min-height: 100vh;
+    background: #f5f2e9;
+    color: #363c34;
+}
+
+.volunteer-page .volunteer-content {
+    width: min(74rem, 100%);
+    margin: 0 auto;
+    padding: clamp(1.25rem, 4vw, 3rem);
+}
+
+.volunteer-content {
+    min-width: 0;
+}
+
+.volunteer-header,
+.volunteer-sections,
+.volunteer-filter,
+.volunteer-form {
+    margin-bottom: 1.25rem;
+}
+
+.volunteer-header h1,
+.volunteer-content h2,
+.volunteer-content h3 {
+    color: #274c38;
+    margin-top: 0;
+}
+
+.volunteer-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    gap: 1rem;
+}
+
+.volunteer-card {
+    border: 1px solid #ded8ca;
+    border-radius: 12px;
+    background: #fffefa;
+    padding: clamp(1rem, 2vw, 1.5rem);
+    overflow-wrap: anywhere;
+}
+
+.volunteer-card p,
+.volunteer-card dd {
+    white-space: pre-wrap;
+}
+
+.volunteer-card-heading,
+.volunteer-actions,
+.volunteer-sections {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.volunteer-card-heading {
+    justify-content: space-between;
+}
+
+.volunteer-card-heading h2,
+.volunteer-card-heading h3 {
+    margin: 0;
+}
+
+.volunteer-card dt {
+    font-weight: 650;
+    color: #315b46;
+}
+
+.volunteer-card dd {
+    margin: 0 0 0.65rem;
+}
+
+.volunteer-card details {
+    margin-bottom: 0.75rem;
+}
+
+.volunteer-content button {
+    padding: 0.55rem 0.85rem;
+    border: 1px solid #315b46;
+    border-radius: 7px;
+    background: #315b46;
+    color: white;
+    font: inherit;
+    cursor: pointer;
+}
+
+.volunteer-content button:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.volunteer-content button[aria-pressed='false'] {
+    background: #fffefa;
+    color: #315b46;
+}
+
+.volunteer-form {
+    max-width: 44rem;
+}
+
+.volunteer-form fieldset,
+.volunteer-form label,
+.volunteer-filter {
+    display: grid;
+    gap: 0.45rem;
+    min-width: 0;
+}
+
+.volunteer-form fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    gap: 0.9rem;
+    justify-items: start;
+}
+
+.volunteer-form label,
+.volunteer-columns {
+    width: 100%;
+}
+
+.volunteer-form label span {
+    color: #575b51;
+}
+
+.volunteer-form input,
+.volunteer-form textarea,
+.volunteer-form select,
+.volunteer-filter select {
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 0.55rem;
+    border: 1px solid #aaa696;
+    border-radius: 6px;
+    background: #fff;
+    color: #363c34;
+    font: inherit;
+}
+
+.volunteer-form textarea {
+    min-height: 4rem;
+    resize: vertical;
+}
+
+.volunteer-form .volunteer-checkbox {
+    display: flex;
+    align-items: baseline;
+}
+
+.volunteer-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: 0.8rem;
+}
+
+.volunteer-filter {
+    width: min(16rem, 100%);
+}
+
+.volunteer-content button:focus-visible,
+.volunteer-content input:focus-visible,
+.volunteer-content select:focus-visible,
+.volunteer-content textarea:focus-visible {
+    outline: 2px solid #315b46;
+    outline-offset: 3px;
+}

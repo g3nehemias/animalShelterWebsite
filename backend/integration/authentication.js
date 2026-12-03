@@ -9,6 +9,7 @@ import { startHttpServer } from '../src/http-server.js';
 import { createAccountRoutes } from '../src/modules/account-routes.js';
 import { createAnimalRoutes } from '../src/modules/animals.js';
 import { createAdoptionRoutes } from '../src/modules/adoption.js';
+import { createVolunteerRoutes } from '../src/modules/volunteer.js';
 import { verifyPassword } from '../src/modules/passwords.js';
 import { activationPurpose, digest, hour, minute, newToken, resetPurpose } from '../src/modules/tokens.js';
 import { initializeAdministrator } from '../src/modules/users.js';
@@ -20,19 +21,20 @@ const contact = { firstName: 'Test', lastName: 'Account', phone: '555-123-4567' 
 const adminEmail = (suffix) => 'administrator-' + suffix + '@example.invalid';
 const profile = (email) => ({ ...contact, email, password });
 
-export async function serve(context, database) {
+export async function serve(context, database, initialTime = Date.now()) {
   const db = database.client;
   const messages = [];
   const logs = [];
   const logger = { error: (event) => logs.push(event) };
-  let now = Date.now();
+  let now = initialTime;
   const config = { production: false, csrfSecret: Buffer.alloc(32, 41), allowedOrigins: [origin], activationLifetime: 24 * hour };
   const routes = createAccountRoutes({
     db, config, clock: () => new Date(now), logger,
     mailer: { async send(purpose, email, token) { messages.push({ purpose, email, token }); return true; } }
   });
   const app = createApp({ allowedOrigins: config.allowedOrigins,
-    routes: [routes, createAnimalRoutes({ db, config }), createAdoptionRoutes({ db, config })], logger });
+    routes: [routes, createAnimalRoutes({ db, config }), createAdoptionRoutes({ db, config }),
+      createVolunteerRoutes({ db, config, clock: () => new Date(now) })], logger });
   const runtime = await startHttpServer({ app, host: '127.0.0.1', port: 0 });
   context.after(() => runtime.close());
   const base = 'http://127.0.0.1:' + runtime.server.address().port + '/api/v1';
@@ -91,7 +93,7 @@ export function registerAuthenticationTests(isolated) {
 
     await context.test('migrations are checksummed, email normalized, and internal Staff consistency is deferred', async () => {
       const migrations = await db.$queryRaw`SELECT migration_name AS name, checksum FROM _prisma_migrations ORDER BY migration_name`;
-      assert.equal(migrations.length, 4);
+      assert.equal(migrations.length, 5);
       for (const { name, checksum } of migrations) {
         const sql = readFileSync(new URL('../prisma/migrations/' + name + '/migration.sql', import.meta.url));
         assert.equal(createHash('sha256').update(sql).digest('hex'), checksum);

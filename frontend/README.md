@@ -21,7 +21,7 @@ npm.cmd test
 npm.cmd run build
 ```
 
-For an existing Microsoft Edge installation, set `$env:ASMS_TEST_BROWSER_CHANNEL = 'msedge'` before running `npm.cmd test` to use it in place of Chromium. Playwright starts Vite on port `4174` and intercepts account API calls with in-memory test fixtures. Backend database and mail behavior are covered by the [isolated PostgreSQL suite](../backend/README.md#postgresql-integration-tests).
+For an existing Microsoft Edge installation, set `$env:ASMS_TEST_BROWSER_CHANNEL = 'msedge'` before running `npm.cmd test` to use it in place of Chromium. Playwright starts Vite on port `4174` and intercepts API calls with in-memory test fixtures. Set `ASMS_TEST_BROWSER_PORT` to an available port if the default port is in use. Backend database and mail behavior are covered by the [isolated PostgreSQL suite](../backend/README.md#postgresql-integration-tests).
 
 ### Live authentication checks
 
@@ -51,6 +51,16 @@ Staff, Managers, and Administrators review applications from **Applications** an
 Medical records remain a session-only demo. The shared appointment UI manages adoption appointments. Veterinary scheduling, outbound application notifications, and appointment reminders remain pending.
 
 The live suite tests form submission and tracking through a browser reload, employee approval, appointment scheduling and updates, adoption completion, and historical names after archiving. It exercises the real API against a disposable database and compares the primary database's read-only fingerprints before and after. To activate Phase 4 locally after approval, follow the [Phase 4 migration steps](../backend/README.md#applying-the-phase-4-migration-to-development-after-approval).
+
+### Phase 5 volunteer checks
+
+**Volunteer** is available to visitors and lists upcoming published shifts with open places. Active Adopters can open **Volunteer Application** to apply, view their application history and decisions, or withdraw a pending application. After revocation, the page shows the Central Time eligibility date and offers **Refresh Eligibility** to check again once the 30-day wait has elapsed. **My Volunteer Schedule** shows their own upcoming assignments and history, including after enrollment revocation, and accepts cancellation with a reason before a shift starts.
+
+Managers and Administrators use **Volunteer Management** from the internal dashboard. **Applications** is for enrollment review. **Opportunities** creates, edits, publishes, closes, and cancels one-time shifts. **Assignments** schedules eligible volunteers, cancels with a reason, and records completion after the shift ends. Volunteer scheduling has its own page, separate from **Staff Schedule**.
+
+All shift entry and display use Central Time. Enter the next calendar date for an overnight end. If a local time is missing or repeated at a daylight saving transition, the form displays the API validation message and lets the manager pick a different time.
+
+For a manual workflow, use separate browser contexts for a guest, an Adopter, and a Manager or Administrator against a disposable deployment. Submit and approve an application, create a draft, verify that only management sees it, then publish and assign the volunteer. Verify the volunteer's schedule and the available-place count. Cancel the assignment before the shift starts and confirm the public opening and cancelled history. Set one browser to another timezone and verify that the shift still displays Central Time. The live suite exercises that flow through the configured backend, including enrollment revocation after reassignment. See the [Phase 5 migration steps](../backend/README.md#applying-the-phase-5-migration-to-development-after-approval).
 
 ## Manual browser checks with Mailpit
 

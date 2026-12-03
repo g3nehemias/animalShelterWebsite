@@ -1,8 +1,9 @@
 import { ApiError } from '../http/responses.js';
 
 export const internalRoles = ['Staff', 'Manager', 'Administrator'];
-const adopter = ['profile:self', 'adoption:self', 'volunteer:self', 'favorites:self'];
-const staff = [...adopter, 'shelter:operate'];
+const selfService = ['profile:self', 'adoption:self', 'favorites:self'];
+const adopter = [...selfService, 'volunteer:self'];
+const staff = [...selfService, 'shelter:operate'];
 const manager = [...staff, 'staff-schedules:manage', 'volunteers:manage'];
 const grants = {
   Adopter: adopter, Staff: staff, Manager: manager,

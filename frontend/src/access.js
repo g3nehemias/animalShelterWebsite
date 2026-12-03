@@ -5,7 +5,7 @@ const operations = ['dashboard', 'animals', 'applications', 'medical-records', '
 export function hasPermission(user, permission) {
   if (!internalRoles.includes(user?.role) || user.accountStatus !== 'Active' || user.staff?.employmentStatus !== 'Active') return false;
   if (permission === 'users') return user.role === 'Administrator';
-  if (permission === 'staff-schedule') return user.role === 'Manager' || user.role === 'Administrator';
+  if (['staff-schedule', 'volunteers'].includes(permission)) return user.role === 'Manager' || user.role === 'Administrator';
   if (permission === 'edit-medical-records') return user.staff.isVeterinarian;
   return operations.includes(permission);
 }
@@ -19,7 +19,8 @@ const pagePermissions = {
   'admin-appointments': 'appointments',
   'admin-inventory': 'inventory',
   'admin-users': 'users',
-  'admin-staff-schedule': 'staff-schedule'
+  'admin-staff-schedule': 'staff-schedule',
+  'admin-volunteers': 'volunteers'
 };
 
 export function landingPage(user) {
@@ -32,7 +33,10 @@ export function resolvePage(page, user) {
     if (!user) return 'login';
     return hasPermission(user, pagePermissions[page]) ? page : 'forbidden';
   }
-  if (['home', 'animals', 'animal-details'].includes(page)) return page;
+  if (['home', 'animals', 'animal-details', 'volunteer'].includes(page)) return page;
+  if (['volunteer-application', 'volunteer-schedule'].includes(page)) {
+    return user ? (user.role === 'Adopter' && user.accountStatus === 'Active' ? page : 'forbidden') : 'login';
+  }
   if (page === 'favorites') return user ? (user.role === 'Adopter' ? page : 'forbidden') : 'login';
   if (['application', 'applications'].includes(page)) return user ? (user.role === 'Adopter' ? page : 'forbidden') : 'login';
   if (page === 'account') return user ? page : 'login';

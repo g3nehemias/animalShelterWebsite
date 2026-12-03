@@ -13,6 +13,7 @@ const backend = fileURLToPath(new URL('../', import.meta.url));
 const migrationDirectory = fileURLToPath(new URL('../prisma/migrations/', import.meta.url));
 const baselineMigrations = ['20261123000000_init', '20261128000000_authentication', '20261129000000_animal_catalog'];
 const adoptionMigration = '20261129010000_adoption_workflows';
+const volunteerMigration = '20261201000000_volunteer_management';
 const dockerEnv = { ...process.env };
 for (const key of ['DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_TLS', 'DOCKER_TLS_VERIFY', 'DOCKER_CERT_PATH']) {
   delete dockerEnv[key];
@@ -183,7 +184,7 @@ export class IntegrationDatabase {
     assert.deepEqual((await this.query(`
       SELECT migration_name FROM "_prisma_migrations"
         WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name;
-    `)).split(/\r?\n/), [...baselineMigrations, adoptionMigration]);
+    `)).split(/\r?\n/), [...baselineMigrations, adoptionMigration, volunteerMigration]);
     url.pathname = `/${this.#database}`;
     this.#runtimeConfiguration = {
       url: url.href,

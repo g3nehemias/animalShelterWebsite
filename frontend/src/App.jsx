@@ -23,6 +23,8 @@ import AdminInventory from './pages/AdminInventory';
 import AdminUsers from './pages/AdminUser';
 import AdminAnimalProfile from './pages/AdminAnimalProfile';
 import AdminStaffSchedule from './pages/AdminStaffSchedule';
+import Volunteer from './pages/Volunteer.jsx';
+import AdminVolunteers from './pages/AdminVolunteers.jsx';
 
 // The scheduling demo has its own fixture until its business API is integrated.
 const scheduleUsers = [
@@ -107,7 +109,9 @@ function App({ initialRoute }) {
       form.reset();
       setShowPassword(false);
       setCurrentUser(user);
-      navigate(route.page === 'application' && validAnimalId ? 'application' : landingPage(user));
+      const requestedVolunteerPage = ['volunteer-application', 'volunteer-schedule'].includes(route.page) && user.role === 'Adopter';
+      const requestedAdoptionPage = route.page === 'application' && validAnimalId;
+      navigate(requestedVolunteerPage || requestedAdoptionPage ? route.page : landingPage(user));
     });
   }
 
@@ -235,6 +239,14 @@ function App({ initialRoute }) {
 
     if (currentPage === 'animals' || currentPage === 'favorites') {
       return <Animals key={currentPage} favorites={currentPage === 'favorites'} user={currentUser} onNavigate={navigate} />;
+    }
+
+    if (['volunteer', 'volunteer-application', 'volunteer-schedule'].includes(currentPage)) {
+      return <Volunteer key={currentPage} page={currentPage} user={currentUser} onNavigate={navigate} />;
+    }
+
+    if (currentPage === 'admin-volunteers') {
+      return <AdminVolunteers user={currentUser} onNavigate={navigate} onLogout={handleLogout} />;
     }
 
     if (requestsProfile && !selectedAnimal) {

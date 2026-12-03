@@ -72,6 +72,12 @@ function AdminDashboard({ onNavigate, onLogout, currentUser, hasPermission }) {
                         </button>
                     )}
 
+                    {hasPermission('volunteers') && (
+                        <button className="admin-menu-item" onClick={() => onNavigate('admin-volunteers')}>
+                            Volunteer Management
+                        </button>
+                    )}
+
                     {hasPermission('users') && (
                         <button
                             className="admin-menu-item"
