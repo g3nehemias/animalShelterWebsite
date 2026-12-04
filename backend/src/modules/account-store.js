@@ -10,9 +10,10 @@ export async function lockAccount(tx, userId) {
   await tx.$queryRaw`SELECT user_id FROM users WHERE user_id = ${userId} FOR UPDATE`;
 }
 
-export async function lockInternalAccounts(tx) {
-  // A shared transaction lock serializes bootstrap and last-administrator checks.
-  await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(428448, 1)`;
+export async function lockInternalAccounts(tx, { shared = false } = {}) {
+  // Clinical writes can run together while coordinating with exclusive account changes.
+  if (shared) await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock_shared(428448, 1)`;
+  else await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(428448, 1)`;
 }
 
 export async function withUniqueEmail(operation) {

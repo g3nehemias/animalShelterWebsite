@@ -192,3 +192,25 @@ Application submissions use `phone`, `availability`, `interests`, `reason`, `pol
 Validation errors return 400, account access failures return 401 or 403, and missing or unowned records return 404. Invalid transitions, duplicate open applications, ineligible assignment targets, full shifts, and overlaps return 409. Audit events identify the action, record, and authenticated actor or system. Application answers and free-text decision reasons stay in the private tables.
 
 Management changes recheck actor access under the existing account lock. Scheduling then locks the Adopter and opportunity before rechecking constraints. Cascades lock affected assignment rows in ID order and share the transaction of the triggering change. The database hook covers Adopter account status and role changes while the existing internal account routes retain their employee scope.
+
+## Medical records and health summaries
+
+Routes use the `/api/v1` prefix. Protected operations require an active Staff, Manager, or Administrator account with active employment. Writes require the existing browser origin and CSRF token. The Administrator-only account API owns veterinarian eligibility.
+
+| Method and path | Access | Behavior |
+|---|---|---|
+| `GET /staff/medical-records` | Internal | Paged clinical history, including archived animals. Filters include `animalId`, `veterinarianId`, `recordType`, inclusive `from` and `to` dates, and `q` for animal name. |
+| `GET /staff/animals/:animalId/medical-records` | Internal | Scoped history, including for an archived animal. Supports veterinarian, type, and date filters. |
+| `POST /staff/animals/:animalId/medical-records` | Internal | Create a record on behalf of the eligible veterinarian. Returns `201 {record}`. |
+| `GET /staff/medical-records/veterinarians` | Internal | Paged lookup of eligible veterinarians with active accounts and employment. `q` filters by name. Items expose Staff ID and full name. |
+| `GET /staff/animals/:animalId/health-summary` | Internal | Returns `{summary,version}`, including for archived animals. |
+| `PATCH /staff/animals/:animalId/health-summary` | Internal | Patch one or more approved fields using the last-read integer `version`. Returns `{summary,version}`. |
+| `GET /animals/:animalId/health-summary` | Public | Returns only `{summary}` for animals visible in the existing catalog. |
+
+Lists return `{items,total,page,limit}` with a default limit of 24 and a maximum of 100. Clinical history sorts by examination date and record ID, newest first. Records expose the clinical fields and limited animal and veterinarian references. Historical clinicians remain attached to their records after losing eligibility.
+
+Creation requires a numeric Staff `veterinarianId`, `examinationDate` in `YYYY-MM-DD`, and `recordType`. The supported types are `Checkup`, `Vaccination`, `Medication`, `Treatment`, `Surgery`, and `Other`. Vaccination and Medication require their corresponding details. Treatment and Surgery require treatment details. Checkup requires diagnosis, treatment, or notes. Other requires at least one clinical detail. The optional fields are `diagnosis`, `vaccinationDetails`, `medicationDetails`, `treatmentDetails`, `notes`, and `nextDueDate`. Text is trimmed and limited to 2,000 characters. An examination date cannot be after the shelter’s current Central calendar date, and a due date cannot precede the examination date.
+
+The public allowlist is `vaccinationStatus` (`Unknown`, `UpToDate`, `NotUpToDate`), `spayNeuterStatus` (`Unknown`, `Spayed`, `Neutered`, `Intact`), and `generalHealthSummary`, `dietaryRequirements`, `behavioralSummary`, and `specialCareRequirements`. The four text fields accept trimmed text up to 2,000 characters or `null` to clear. The public endpoint omits the version, clinical data, and clinician references. Staff provide the summary text independently of medical record creation.
+
+Writes take the same animal lock used by archival and coordinate with account administration before taking shared account and Staff row locks. They recheck session and veterinarian eligibility before writing. Record creation and changed summaries are audited in the same transaction using the employee’s account ID, with no clinical or summary text in audit details. Stale versions return `409 HEALTH_SUMMARY_STALE`. Archived writes and ineligible veterinarians return `409 ANIMAL_ARCHIVED` and `409 VETERINARIAN_INELIGIBLE` respectively.

@@ -157,7 +157,7 @@ live('volunteer enrollment, publication, assignment and cancellation persist thr
   await admin.getByLabel('Approved volunteer').selectOption(String(enrollment.userId));
   await admin.getByLabel('Published shift').selectOption(String(shift.id));
   assert.equal(await withResponse(admin, 'POST', assignments, () => button(admin, 'Schedule Assignment').click()), 201);
-  await button(admin, 'Applications').click();
+  await mainButton(admin, 'Applications').click();
   await button(admin, 'Revoke Enrollment').click();
   await admin.getByLabel('Revocation reason').fill('Enrollment ended');
   assert.equal(await withResponse(admin, 'POST', `${applications}/${enrollment.id}/revoke`,
@@ -177,6 +177,7 @@ live('volunteer enrollment, publication, assignment and cancellation persist thr
 
 const heading = (page, name) => page.getByRole('heading', { name, exact: true });
 const button = (page, name) => page.getByRole('button', { name, exact: true });
+const mainButton = (page, name) => button(page.getByRole('main'), name);
 const statusMessage = (page, text) => page.getByRole('status').filter({ hasText: text });
 const alertMessage = (page, text) => page.getByRole('alert').filter({ hasText: text });
 
@@ -267,7 +268,7 @@ live('Adopter registration, login, session refresh, persisted profile, logout an
   const email = testAddress('adopter');
   const password = testPassword();
   await goto(page, '/account');
-  await expect(heading(page, 'Welcome Back!')).toBeVisible();
+  await expect(heading(page, 'Sign In')).toBeVisible();
   assert.equal(await apiStatus(page, '/me'), 401);
   await register(page, email, password);
   assert.equal(await apiStatus(page, '/me'), 401);
@@ -289,7 +290,7 @@ live('Adopter registration, login, session refresh, persisted profile, logout an
   assert.equal(await apiStatus(page, '/staff/users'), 403);
   assert.equal(await withResponse(page, 'POST', '/auth/logout', () => button(page, 'Log Out').click()), 200);
   await goto(page, '/account');
-  await expect(heading(page, 'Welcome Back!')).toBeVisible();
+  await expect(heading(page, 'Sign In')).toBeVisible();
   assert.equal(await apiStatus(page, '/me'), 401);
   assert.equal(await apiStatus(page, '/staff/users'), 401);
 });
@@ -317,7 +318,7 @@ live('Mailpit password recovery, successful reset, and rejection of a replayed l
   await expect(statusMessage(page, 'Your password was reset')).toBeVisible();
   assert.equal(await withResponse(existingSession, 'PATCH', '/me', () => button(existingSession, 'Save Changes').click()), 401);
   await expect(statusMessage(existingSession, 'Your session ended.')).toBeVisible();
-  await expect(heading(existingSession, 'Welcome Back!')).toBeVisible();
+  await expect(heading(existingSession, 'Sign In')).toBeVisible();
   assert.equal(await confirmLink(page, link, testPassword(), '/auth/password-reset/confirm'), 400);
   await expect(alertMessage(page, 'The link is invalid or expired.')).toBeVisible();
   await button(page, 'Back to Sign In').click();
@@ -394,7 +395,7 @@ live('stopped test API surfaces service failures and restores the session when r
   await expect(heading(page, 'My Account')).toBeVisible();
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(alertMessage(page, 'The account service is unavailable.')).toBeVisible();
-  await expect(heading(page, 'Welcome Back!')).toBeVisible();
+  await expect(heading(page, 'Sign In')).toBeVisible();
   await restartApi();
   await button(page, 'Retry session check').click();
   await expect(heading(page, 'My Account')).toBeVisible();
@@ -447,7 +448,7 @@ live('staff catalog writes, anonymous search, persistent adopter favorites and a
   await expect(button(adopter, 'Remove Favorite')).toBeVisible();
   await button(adopter, 'Account').click();
   await button(adopter, 'Log Out').click();
-  await expect(heading(adopter, 'Welcome Back!')).toBeVisible();
+  await expect(heading(adopter, 'Sign In')).toBeVisible();
   assert.equal(await signIn(adopter, email, password), 200);
   await button(adopter, 'Favorites').click();
   await adopter.reload({ waitUntil: 'domcontentloaded' });
@@ -468,6 +469,117 @@ live('staff catalog writes, anonymous search, persistent adopter favorites and a
   await button(staff, 'Dashboard').click();
   await expect(staff.locator('.admin-stat-card').filter({ has: heading(staff, 'Total Animals') }).getByText('0', { exact: true })).toBeVisible();
   await expect(staff.locator('.admin-stat-card').filter({ has: heading(staff, 'Pending Applications') }).getByText('0', { exact: true })).toBeVisible();
+});
+
+live('medical entry, public summaries, and stale edits use the real API and protect private data', async ({ origin, newPage }) => {
+  const animal = await database.client.animal.create({ data: {
+    name: 'Phase Six Maple', species: 'Cat', age: 24, gender: 'Female',
+    admissionDate: new Date('2026-11-29'), adoptionStatus: 'Available'
+  } });
+  const guest = await newPage();
+  const editor = await newPage({ timezoneId: 'America/Los_Angeles' });
+  const colleague = await newPage();
+  const records = `/staff/animals/${animal.id}/medical-records`;
+  const staffSummary = `/staff/animals/${animal.id}/health-summary`;
+  const publicSummary = `/animals/${animal.id}/health-summary`;
+  await goto(guest, `/animals/${animal.id}`);
+  const publicCare = guest.locator('.animal-care');
+  await expect(publicCare.getByText('Unknown', { exact: true })).toHaveCount(2);
+  await expect(publicCare.getByText('Not recorded', { exact: true })).toHaveCount(4);
+  for (const path of [records, staffSummary, '/staff/medical-records', '/staff/medical-records/veterinarians']) {
+    assert.equal(await apiStatus(guest, path), 401);
+  }
+
+  await goto(editor, '/login');
+  assert.equal(await signIn(editor, administrator.email, administrator.password), 200);
+  const openAnimal = async (page) => {
+    await goto(page, '/admin-animals');
+    await page.getByRole('textbox', { name: 'Search shelter animals' }).fill(animal.name);
+    await page.locator('.admin-animal-card').filter({ has: heading(page, animal.name) }).getByRole('button', { name: 'View Profile' }).click();
+  };
+  await openAnimal(editor);
+  await mainButton(editor, 'Medical Records').click();
+  await expect(editor.getByText('No medical records have been added for this animal.')).toBeVisible();
+  await button(editor, '+ Add Record').click();
+  await expect(editor.getByText(/No eligible veterinarians are available/)).toBeVisible();
+  await expect(button(editor, 'Save Medical Record')).toBeDisabled();
+
+  await goto(editor, '/admin-users');
+  const vetEmail = testAddress('medical-vet');
+  await addEmployee(editor, 'Staff', vetEmail);
+  const activation = await readMailLink({ email: vetEmail, subject: activationSubject, origin, path: '/activate-account' });
+  const vetPage = await newPage();
+  const vetPassword = testPassword();
+  assert.equal(await confirmLink(vetPage, activation.link, vetPassword, '/auth/activation/confirm'), 200);
+  const vetUser = await database.client.user.findUniqueOrThrow({ where: { email: vetEmail }, include: { staff: true } });
+  const vetCard = editor.locator('.user-card').filter({ hasText: vetEmail });
+  await vetCard.getByRole('button', { name: 'Edit', exact: true }).click();
+  await editor.getByLabel('Veterinarian', { exact: true }).check();
+  assert.equal(await withResponse(editor, 'PATCH', `/staff/users/${vetUser.id}`, () => button(editor, 'Save Changes').click()), 200);
+  const employee = await database.client.staff.findFirstOrThrow({ where: { user: { email: administrator.email } } });
+  assert.equal(employee.isVeterinarian, false);
+
+  await openAnimal(editor);
+  await mainButton(editor, 'Medical Records').click();
+  await button(editor, '+ Add Record').click();
+  await editor.getByLabel('Veterinarian', { exact: true }).selectOption(String(vetUser.staff.id));
+  await editor.getByLabel('Record type', { exact: true }).selectOption('Medication');
+  await editor.getByLabel('Examination date (Central Time)').fill('2026-11-29');
+  await editor.getByLabel('Medication details').fill('Private medication instructions');
+  assert.equal(await withResponse(editor, 'POST', records, () => button(editor, 'Save Medical Record').click()), 201);
+  await expect(editor.getByText('Private medication instructions')).toBeVisible();
+  await editor.reload({ waitUntil: 'domcontentloaded' });
+  await mainButton(editor, 'Medical Records').click();
+  await expect(editor.getByText('Private medication instructions')).toBeVisible();
+  await goto(editor, '/admin-medical-records');
+  await editor.getByLabel('Search by animal name').fill(animal.name);
+  await editor.getByLabel('Record type filter').selectOption('Medication');
+  await button(editor, 'Apply filters').click();
+  await expect(editor.locator('.medical-record-card')).toHaveCount(1);
+  await expect(editor.locator('.medical-record-card').getByRole('heading', { name: animal.name })).toBeVisible();
+
+  await openAnimal(editor);
+  await goto(colleague, '/login');
+  assert.equal(await signIn(colleague, administrator.email, administrator.password), 200);
+  await openAnimal(colleague);
+  await button(editor, 'Edit Health Summary').click();
+  await editor.getByLabel('General health summary').fill('Stale draft');
+  await button(colleague, 'Edit Health Summary').click();
+  await colleague.getByLabel('Vaccination status').selectOption('UpToDate');
+  await colleague.getByLabel('Spay/neuter status').selectOption('Spayed');
+  for (const [label, value] of Object.entries({
+    'General health summary': 'Doing well in foster care', 'Dietary requirements': 'Measured meals',
+    'Behavioral summary': 'Calm with familiar people', 'Special care requirements': 'Quiet room'
+  })) await colleague.getByLabel(label).fill(value);
+  assert.equal(await withResponse(colleague, 'PATCH', staffSummary, () => button(colleague, 'Save Health Summary').click()), 200);
+  assert.equal(await withResponse(editor, 'PATCH', staffSummary, () => button(editor, 'Save Health Summary').click()), 409);
+  await expect(alertMessage(editor, 'Your changes were discarded')).toBeVisible();
+  await expect(editor.getByText('Doing well in foster care')).toBeVisible();
+  await expect(button(editor, 'Save Health Summary')).toHaveCount(0);
+
+  await guest.reload({ waitUntil: 'domcontentloaded' });
+  for (const text of ['Up to date', 'Spayed', 'Doing well in foster care', 'Measured meals', 'Calm with familiar people', 'Quiet room']) {
+    await expect(publicCare.getByText(text, { exact: true })).toBeVisible();
+  }
+  await expect(guest.locator('body')).not.toContainText('Private medication instructions');
+  const response = await guest.request.get(`/api/v1${publicSummary}`);
+  assert.equal(response.status(), 200);
+  const { data } = await response.json();
+  assert.deepEqual(Object.keys(data), ['summary']);
+  assert.deepEqual(Object.keys(data.summary).sort(), [
+    'behavioralSummary', 'dietaryRequirements', 'generalHealthSummary', 'spayNeuterStatus', 'specialCareRequirements', 'vaccinationStatus'
+  ]);
+
+  const nav = editor.getByRole('navigation', { name: 'Internal navigation' });
+  await button(nav, 'Medical Records').click();
+  await expect(button(nav, 'Volunteer Management')).toBeVisible();
+  await button(nav, 'My Account').click();
+  await expect(heading(editor, 'My Account')).toBeVisible();
+  await button(nav, 'Medical Records').click();
+  await expect(button(nav, 'Medical Records')).toHaveAttribute('aria-current', 'page');
+  assert.equal(await withResponse(editor, 'POST', '/auth/logout', () => button(editor, 'Log Out').click()), 200);
+  await expect(heading(editor, 'Sign In')).toBeVisible();
+  assert.equal(await apiStatus(editor, records), 401);
 });
 
 live('medical and appointment history resolve late-page animals after archive while new selections stay active-only', async ({ newPage }) => {
@@ -494,9 +606,11 @@ live('medical and appointment history resolve late-page animals after archive wh
   await button(staff, 'Medical Records').click();
   await button(staff, 'Add Medical Record').click();
   await picker.selectOption(String(historical.id));
-  await staff.locator('.medical-form input[name="date"]').fill('2026-11-29');
-  await staff.locator('.medical-form input[name="treatment"]').fill('Routine checkup');
-  await button(staff, 'Save Medical Record').click();
+  await staff.getByLabel('Veterinarian', { exact: true }).selectOption(String(assignment.id));
+  await staff.getByLabel('Examination date (Central Time)').fill('2026-11-29');
+  await staff.getByLabel('Treatment details').fill('Routine checkup');
+  assert.equal(await withResponse(staff, 'POST', `/staff/animals/${historical.id}/medical-records`,
+    () => button(staff, 'Save Medical Record').click()), 201);
   await expect(staff.locator('.medical-record-card').getByRole('heading', { name: historical.name, exact: true })).toBeVisible();
 
   await button(staff, 'Appointments').click();
@@ -533,10 +647,10 @@ live('medical and appointment history resolve late-page animals after archive wh
   await button(staff, 'View Archived Animals').click();
   await search.fill(historical.name);
   await card.getByRole('button', { name: 'View Profile' }).click();
-  await button(staff, 'Medical Records').click();
+  await mainButton(staff, 'Medical Records').click();
   await expect(staff.getByText('Routine checkup')).toBeVisible();
   await expect(button(staff, '+ Add Record')).toHaveCount(0);
-  await button(staff, 'Appointments').click();
+  await mainButton(staff, 'Appointments').click();
   await expect(staff.locator('.appointment-card').getByText('Live Adopter')).toBeVisible();
   await expect(button(staff, '+ Add Appointment')).toHaveCount(0);
 
@@ -546,6 +660,8 @@ live('medical and appointment history resolve late-page animals after archive wh
   await expect(guest.getByText('No animals match your search')).toBeVisible();
   assert.equal(await apiStatus(guest, '/staff/animals?limit=100&page=2'), 401);
   assert.equal(await apiStatus(guest, `/animals/${historical.id}`), 404);
+  assert.equal(await apiStatus(guest, `/animals/${historical.id}/health-summary`), 404);
+  assert.equal(await apiStatus(adopter, `/staff/animals/${historical.id}/medical-records`), 403);
 });
 
 live('adopter submission, employee approval, appointments and completed history survive reload and archiving', async ({ newPage }) => {
@@ -581,7 +697,7 @@ live('adopter submission, employee approval, appointments and completed history 
   await staff.getByRole('textbox', { name: 'Search shelter animals' }).fill(animal.name);
   await staff.locator('.admin-animal-card').filter({ has: heading(staff, animal.name) }).getByRole('button', { name: 'View Profile' }).click();
   await expect(staff.getByText('Reserved', { exact: true }).first()).toBeVisible();
-  await button(staff, 'Appointments').click();
+  await mainButton(staff, 'Appointments').click();
   await button(staff, '+ Add Appointment').click();
   await staff.getByRole('combobox', { name: 'Application', exact: true }).selectOption(String(application.id));
   const assigned = staff.getByRole('combobox', { name: 'Assigned employee' });
@@ -605,7 +721,7 @@ live('adopter submission, employee approval, appointments and completed history 
     () => button(staff, 'Save Changes').click()), 200);
   await expect(staff.getByText('Successful visit')).toBeVisible();
 
-  await button(staff, 'Applications').click();
+  await mainButton(staff, 'Applications').click();
   await button(staff, 'Complete Adoption').click();
   assert.equal(await withResponse(staff, 'POST', `/staff/applications/${application.id}/complete`,
     () => button(staff, 'Confirm Complete Adoption').click()), 200);

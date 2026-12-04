@@ -32,7 +32,7 @@
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
 }
 
-.medical-form h2 {
+.medical-form h3 {
     margin: 0 0 10px;
     color: #315b46;
     font-size: 21px;
@@ -53,8 +53,40 @@
     border-radius: 7px;
     background-color: #ffffff;
     color: #333333;
-    font-family: 14px;
     font-family: inherit;
+}
+
+.medical-form fieldset,
+.health-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+}
+
+.medical-form label,
+.medical-tools label,
+.medical-field {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+}
+
+.medical-text-field {
+    grid-column: 1 / -1;
+}
+
+.medical-form-actions {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.medical-content > .medical-add-button {
+    margin-bottom: 16px;
 }
 
 .medical-form textarea {
@@ -88,9 +120,17 @@
     background-color: #244432;
 }
 
+.medical-add-button:disabled,
+.medical-form button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
 /* Search and Filter */
 .medical-tools {
     display: flex;
+    flex-wrap: wrap;
+    align-items: end;
     gap: 15px;
     margin-bottom: 25px;
 }
@@ -104,12 +144,17 @@
     font-size: 14px;
 }
 
-.medical-tools input {
-    flex: 1;
+.medical-tools > label,
+.medical-tools > .medical-field {
+    min-width: 0;
+    flex: 1 1 160px;
+    font-weight: 600;
 }
 
+.medical-tools input,
 .medical-tools select {
-    min-width: 190px;
+    min-width: 0;
+    width: 100%;
 }
 
 /* Medical Records List */
@@ -138,6 +183,21 @@
     color: #777777;
     font-size: 14px;
     line-height: 1.5;
+}
+
+.medical-record-card p,
+.health-summary dd {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.health-summary dt {
+    color: #315b46;
+    font-weight: 700;
+}
+
+.health-summary dd {
+    margin: 4px 0 0;
 }
 
 .medical-record-card strong {
@@ -169,11 +229,12 @@
 
 @media (max-width: 700px) {
     .medical-tools {
-        flex-direction: column;
+        align-items: stretch;
     }
 
-    .medical-tools select {
-        width: 100%;
+    .medical-form fieldset,
+    .health-summary {
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .medical-add-button {

@@ -14,6 +14,8 @@ const migrationDirectory = fileURLToPath(new URL('../prisma/migrations/', import
 const baselineMigrations = ['20261123000000_init', '20261128000000_authentication', '20261129000000_animal_catalog'];
 const adoptionMigration = '20261129010000_adoption_workflows';
 const volunteerMigration = '20261201000000_volunteer_management';
+const medicalMigration = '20261202000000_medical_health_summaries';
+const phaseFiveMigrations = [...baselineMigrations, adoptionMigration, volunteerMigration];
 const dockerEnv = { ...process.env };
 for (const key of ['DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_TLS', 'DOCKER_TLS_VERIFY', 'DOCKER_CERT_PATH']) {
   delete dockerEnv[key];
@@ -121,7 +123,7 @@ export class IntegrationDatabase {
     return run('docker', this.#psqlArgs(database), sql, { env: dockerEnv });
   }
 
-  async setUp({ beforeAdoptionMigration } = {}) {
+  async setUp({ beforeAdoptionMigration, beforeMedicalMigration } = {}) {
     const { url, port } = verifyAsmsTarget();
     this.#user = url.username;
     this.#dockerHost = await resolveDockerEndpoint();
@@ -165,15 +167,17 @@ export class IntegrationDatabase {
     console.log(`Verified isolated target 127.0.0.1:${port}/${this.#database} (public).`);
     const deploy = async (settings) => requireSuccess(await run(process.execPath,
       [prisma, 'migrate', 'deploy', '--config', 'integration/prisma.config.mjs'], undefined, settings), 'Isolated Prisma migration');
-    if (beforeAdoptionMigration) {
+    const seed = beforeAdoptionMigration ?? beforeMedicalMigration;
+    if (seed) {
+      const stagedMigrations = beforeAdoptionMigration ? baselineMigrations : phaseFiveMigrations;
       const temp = await realpath(tmpdir());
       const legacy = await mkdtemp(join(temp, 'asms-legacy-migrations-'));
       try {
-        for (const name of [...baselineMigrations, 'migration_lock.toml']) {
+        for (const name of [...stagedMigrations, 'migration_lock.toml']) {
           await cp(join(migrationDirectory, name), join(legacy, name), { recursive: true });
         }
         await deploy({ ...options, env: { ...options.env, ASMS_INTEGRATION_MIGRATIONS: legacy } });
-        await beforeAdoptionMigration(this);
+        await seed(this);
       } finally {
         const resolved = await realpath(legacy);
         assert.ok(dirname(resolved) === temp && basename(resolved).startsWith('asms-legacy-migrations-'));
@@ -184,7 +188,7 @@ export class IntegrationDatabase {
     assert.deepEqual((await this.query(`
       SELECT migration_name FROM "_prisma_migrations"
         WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name;
-    `)).split(/\r?\n/), [...baselineMigrations, adoptionMigration, volunteerMigration]);
+    `)).split(/\r?\n/), [...phaseFiveMigrations, medicalMigration]);
     url.pathname = `/${this.#database}`;
     this.#runtimeConfiguration = {
       url: url.href,

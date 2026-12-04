@@ -1,6 +1,7 @@
 import AdopterNavigation from './AdopterNavigation.jsx';
 import AnimalPhoto from './AnimalPhoto.jsx';
 import StatusBadge from './StatusBadge.jsx';
+import HealthSummary from './HealthSummary.jsx';
 import './AnimalDetails.css';
 import { accountApi } from '../accountApi.js';
 import { formatAge, useAnimalData } from '../animalData.js';
@@ -8,6 +9,7 @@ import { useAction } from '../useAction.js';
 
 function AnimalDetails({ animal, onNavigate, user }) {
     const favorite = useAnimalData(user?.role === 'Adopter' ? '/me/favorites/' + animal.id : null);
+    const health = useAnimalData(`/animals/${animal.id}/health-summary`);
     const saveFavorite = useAction();
 
     function toggleFavorite() {
@@ -68,9 +70,9 @@ function AnimalDetails({ animal, onNavigate, user }) {
 
                 <section className="animal-care">
                     <h2>Medical & Care Information</h2>
-                    <p><strong>Vaccinations:</strong> Information available from shelter staff.</p>
-                    <p><strong>Spay / Neuter:</strong> Information available from shelter staff.</p>
-                    <p><strong>Special Care:</strong> Contact the shelter for more information.</p>
+                    {health.loading && <p role="status">Loading health summary…</p>}
+                    {health.error && <p role="alert">Health summary unavailable. <button type="button" onClick={health.reload}>Retry</button></p>}
+                    {!health.loading && !health.error && health.data && <HealthSummary summary={health.data.summary} />}
                 </section>
             </main>
         </div>

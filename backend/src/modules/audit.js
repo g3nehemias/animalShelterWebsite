@@ -4,7 +4,9 @@ const accountStatus = ['Active', 'Inactive', 'PendingActivation'];
 const employmentStatus = ['Active', 'Inactive'];
 const roles = ['Adopter', ...internalRoles];
 const eligibility = [true, false];
-const animalActions = new Set(['ANIMAL_CREATED', 'ANIMAL_UPDATED', 'ANIMAL_ARCHIVED', 'ANIMAL_RESTORED']);
+const animalActions = new Set([
+  'ANIMAL_CREATED', 'ANIMAL_UPDATED', 'ANIMAL_ARCHIVED', 'ANIMAL_RESTORED', 'ANIMAL_HEALTH_SUMMARY_UPDATED'
+]);
 const adoptionEntities = { APPLICATION: 'AdoptionApplication', APPOINTMENT: 'AdoptionAppointment' };
 const volunteerEntities = {
   APPLICATION: 'VolunteerApplication', OPPORTUNITY: 'VolunteerOpportunity', ASSIGNMENT: 'VolunteerAssignment'
@@ -16,7 +18,8 @@ const detailValues = {
   ACCOUNT_STATUS_CHANGED: { previousStatus: accountStatus, status: accountStatus },
   EMPLOYMENT_STATUS_CHANGED: { previousStatus: employmentStatus, status: employmentStatus },
   VETERINARIAN_ELIGIBILITY_CHANGED: { previousEligibility: eligibility, eligible: eligibility },
-  ANIMAL_CREATED: {}, ANIMAL_UPDATED: {}, ANIMAL_ARCHIVED: {}, ANIMAL_RESTORED: {},
+  ANIMAL_CREATED: {}, ANIMAL_UPDATED: {}, ANIMAL_ARCHIVED: {}, ANIMAL_RESTORED: {}, ANIMAL_HEALTH_SUMMARY_UPDATED: {},
+  MEDICAL_RECORD_CREATED: {},
   APPLICATION_SUBMITTED: {}, APPLICATION_APPROVED: {}, APPLICATION_REJECTED: {},
   APPLICATION_CANCELLED: {}, APPLICATION_COMPLETED: {},
   APPOINTMENT_SCHEDULED: {}, APPOINTMENT_RESCHEDULED: {}, APPOINTMENT_NOTED: {},
@@ -35,7 +38,7 @@ export function writeAudit(tx, action, actorUserId, entityId, details = {}) {
     .map(([field]) => [field, details[field]]));
   const [domain, record] = action.split('_');
   const entityType = domain === 'VOLUNTEER' ? volunteerEntities[record]
-    : adoptionEntities[domain] ?? (animalActions.has(action) ? 'Animal' : 'User');
+    : domain === 'MEDICAL' ? 'MedicalRecord' : adoptionEntities[domain] ?? (animalActions.has(action) ? 'Animal' : 'User');
   return tx.auditLog.create({
     data: {
       userId: actorUserId, action, entityId, changeDetails,

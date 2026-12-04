@@ -6,6 +6,8 @@ Phase 2B.3 connects the React frontend at `http://localhost:5174`. Use that exac
 
 Phase 3 adds the public animal catalog, internal animal management, per-user favorites, and animal dashboard counts. See the [catalog API contract](src/modules/README.md#animal-catalog-api).
 
+Phase 6B adds clinical records and explicitly authored public health summaries to the backend and frontend. See the [medical API contract](src/modules/README.md#medical-records-and-health-summaries).
+
 ## Prerequisites
 
 - Node.js 22.12+ on the 22.x line, or Node.js 24.x
@@ -84,7 +86,7 @@ npm.cmd audit
 
 Select a local Docker context before running the suite and unset `DOCKER_HOST` if set. The runner accepts Windows Docker Desktop's local engine pipes, standard Docker Engine sockets on Linux (including the current user's rootless socket), and Docker Desktop's standard Unix sockets on macOS and Linux. Remote contexts, TCP Docker endpoints, and unrecognized sockets are rejected. The selected context is checked and the resolved local endpoint is pinned for the run.
 
-The runner checks the ASMS container identity, Compose labels, IPv4 loopback binding, configured host port, and PostgreSQL major version. It creates a fresh `asms_integration_<random hex>` database from `template0` through the container socket, then verifies the isolated database and cluster identity over TCP before applying all five migrations with the isolated [Prisma test configuration](integration/prisma.config.mjs). It uses the `postgres` maintenance database for test database creation and cleanup. Test statements run only against the generated database. The runner drops it and verifies its removal. It prints the isolated target and test results without credentials. It requires local Docker access and a PostgreSQL role that can create databases in the ASMS instance.
+The runner checks the ASMS container identity, Compose labels, IPv4 loopback binding, configured host port, and PostgreSQL major version. It creates a fresh `asms_integration_<random hex>` database from `template0` through the container socket, then verifies the isolated database and cluster identity over TCP before applying all six migrations with the isolated [Prisma test configuration](integration/prisma.config.mjs). It uses the `postgres` maintenance database for test database creation and cleanup. Test statements run only against the generated database. The runner drops it and verifies its removal. It prints the isolated target and test results without credentials. It requires local Docker access and a PostgreSQL role that can create databases in the ASMS instance.
 
 ### Applying the Phase 3 migration to development after approval
 
@@ -188,6 +190,14 @@ npm.cmd run dev
 
 For workflow verification, use a disposable database. Check `GET /api/v1/volunteer-opportunities` before publication, after publication, after filling the shift, and after releasing a seat. Run the integration suite for concurrency, retention, automatic cancellation and rollback checks. The live frontend suite exercises the browser flow with its own disposable database. See the [volunteer API contract](src/modules/README.md#volunteer-management).
 
+## Phase 6B medical records and health summaries
+
+The migration `20261202000000_medical_health_summaries` adds six public summary fields and an internal version to `animals`. Existing animals start with both statuses set to `Unknown`, all four text fields null, and version zero. The migration preserves existing clinical records and veterinarian references. Clinical record creation links to the responsible veterinarian in `medical_records` and records the authenticated employee in the same transaction in `audit_logs`.
+
+Active Staff, Managers, and Administrators can read clinical history, create records on behalf of an active eligible veterinarian, and edit public summaries. Archived animals retain readable staff history and summaries. New record creation and summary edits require an unarchived animal. Public summary visibility follows the existing catalog detail endpoint. Summary text is explicitly entered by employees. The update takes the last-read version and returns a conflict for stale edits. Clinical and summary contents are excluded from audit change details.
+
+The isolated integration suite tests a fresh migration chain and a seeded Phase 5 upgrade. After deploying the migration to an approved target, regenerate Prisma Client and restart the API. Staff screens consume the protected medical API, and the public animal profile uses the public summary endpoint. See the [Phase 6B frontend checks](../frontend/README.md#phase-6b-medical-records-and-public-health-summaries).
+
 ## Authentication settings and initial Administrator
 
 - Generate a 32-byte hexadecimal `SESSION_SECRET` in a private terminal and place it in the existing `.env`. The command is in [the configuration template](.env.example). The secret signs CSRF tokens. Rotating it invalidates outstanding CSRF tokens, which clients can refresh.
@@ -200,6 +210,6 @@ See the [endpoint inventory, cookies, CSRF examples, and role matrix](src/module
 ## Decisions for review
 
 - Define remaining status transitions for veterinary and other shelter workflows.
-- Confirm whether medical assignments always require an eligible veterinarian and how to handle upcoming appointments when eligibility changes. The migration validates new assignments and preserves historical references.
+- Define how upcoming veterinary appointments respond to eligibility changes. Clinical record creation uses the active eligible veterinarian policy and preserves historical references.
 - Confirm audit retention and visibility, care correction permissions, and shelter time-zone handling for schedules and appointments.
 - The current frontend has an animal size control, and earlier SRS functional requirements mention size, color, location, and a medical cancellation reason. These have no approved schema columns in Phase 1. Confirm whether to approve them in a later increment.

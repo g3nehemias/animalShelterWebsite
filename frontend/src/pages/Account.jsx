@@ -1,3 +1,4 @@
+import AdminLayout from './AdminLayout.jsx';
 import AdopterNavigation from './AdopterNavigation.jsx';
 import { useState } from 'react';
 import { accountApi } from '../accountApi.js';
@@ -33,173 +34,176 @@ function Account({ user, onNavigate, onProfileUpdated, onLogout, logoutPending }
         });
     }
 
-    return (
-        <div className="account-page">
+    const internal = hasPermission(user, 'dashboard');
+    const content = (
+        <main className={internal ? 'account-content admin-main' : 'account-content'}>
 
-            <AdopterNavigation user={user} currentPage="account" dashboard={hasPermission(user, 'dashboard')} onNavigate={onNavigate} />
+            <header className="account-header">
+                <h1>My Account</h1>
+                <p>Manage your personal information and account details.</p>
+            </header>
 
-            <main className="account-content">
+            <form className="account-form" onSubmit={handleSubmit}>
 
-                <header className="account-header">
-                    <h1>My Account</h1>
-                    <p>Manage your personal information and account details.</p>
-                </header>
+                <section className="account-section">
+                    <h2>Personal Information</h2>
 
-                <form className="account-form" onSubmit={handleSubmit}>
-
-                    <section className="account-section">
-                        <h2>Personal Information</h2>
-
-                        <div className="account-grid">
-                            <div className="account-field">
-                                <label htmlFor="account-firstName">First Name</label>
-                                <input
-                                    id="account-firstName" name="firstName" maxLength={49}
-                                    value={account.firstName ?? ''}
-                                    onChange={handleChange}
-                                    disabled={!isEditing || pending}
-                                    required
-                                />
-                            </div>
-
-                            <div className="account-field">
-                                <label htmlFor="account-lastName">Last Name</label>
-                                <input
-                                    id="account-lastName" name="lastName" maxLength={49}
-                                    value={account.lastName ?? ''}
-                                    onChange={handleChange}
-                                    disabled={!isEditing || pending}
-                                    required
-                                />
-                            </div>
-
-                            <div className="account-field">
-                                <label htmlFor="account-email">Email Address</label>
-                                <input
-                                    type="email"
-                                    id="account-email" name="email" maxLength={255}
-                                    value={user.email}
-                                    readOnly
-                                />
-                            </div>
-
-                            <div className="account-field">
-                                <label htmlFor="account-phone">Phone Number</label>
-                                <input
-                                    type="tel"
-                                    id="account-phone" name="phone" maxLength={20}
-                                    value={account.phone ?? ''}
-                                    pattern={account.phone !== user.phone ? phonePattern : undefined}
-                                    title="Include at least seven digits."
-                                    required={account.phone !== user.phone}
-                                    onChange={handleChange}
-                                    disabled={!isEditing || pending}
-                                />
-                            </div>
+                    <div className="account-grid">
+                        <div className="account-field">
+                            <label htmlFor="account-firstName">First Name</label>
+                            <input
+                                id="account-firstName" name="firstName" maxLength={49}
+                                value={account.firstName ?? ''}
+                                onChange={handleChange}
+                                disabled={!isEditing || pending}
+                                required
+                            />
                         </div>
-                    </section>
 
-                    <section className="account-section">
-                        <h2>Address Information</h2>
-
-                        <div className="account-grid">
-                            <div className="account-field full-width">
-                                <label htmlFor="account-address">Street Address</label>
-                                <input
-                                    id="account-address" name="address" maxLength={200}
-                                    value={account.address ?? ''}
-                                    onChange={handleChange}
-                                    disabled={!isEditing || pending}
-                                />
-                            </div>
-
-                            <div className="account-field">
-                                <label htmlFor="account-city">City</label>
-                                <input
-                                    id="account-city" name="city" maxLength={100}
-                                    value={account.city ?? ''}
-                                    onChange={handleChange}
-                                    disabled={!isEditing || pending}
-                                />
-                            </div>
-
-                            <div className="account-field">
-                                <label htmlFor="account-state">State</label>
-                                <input
-                                    id="account-state" name="state" maxLength={100}
-                                    value={account.state ?? ''}
-                                    onChange={handleChange}
-                                    disabled={!isEditing || pending}
-                                />
-                            </div>
-
-                            <div className="account-field">
-                                <label htmlFor="account-zipCode">ZIP Code</label>
-                                <input
-                                    id="account-zipCode" name="zipCode" maxLength={20}
-                                    value={account.zipCode ?? ''}
-                                    onChange={handleChange}
-                                    disabled={!isEditing || pending}
-                                />
-                            </div>
+                        <div className="account-field">
+                            <label htmlFor="account-lastName">Last Name</label>
+                            <input
+                                id="account-lastName" name="lastName" maxLength={49}
+                                value={account.lastName ?? ''}
+                                onChange={handleChange}
+                                disabled={!isEditing || pending}
+                                required
+                            />
                         </div>
-                    </section>
 
-                    {error && <p role="alert">{error}</p>}
-                    {message && <p className="account-message" role="status">{message}</p>}
+                        <div className="account-field">
+                            <label htmlFor="account-email">Email Address</label>
+                            <input
+                                type="email"
+                                id="account-email" name="email" maxLength={255}
+                                value={user.email}
+                                readOnly
+                            />
+                        </div>
 
-                    <div className="account-actions">
-                        {isEditing ? (
-                            <>
-                                <button
-                                    type="button"
-                                    className="cancel-edit-button"
-                                    disabled={pending}
-                                    onClick={() => {
-                                        setDraft(null);
-                                        setError('');
-                                        setMessage('');
-                                    }}
-                                >
-                                    Cancel
-                                </button>
+                        <div className="account-field">
+                            <label htmlFor="account-phone">Phone Number</label>
+                            <input
+                                type="tel"
+                                id="account-phone" name="phone" maxLength={20}
+                                value={account.phone ?? ''}
+                                pattern={account.phone !== user.phone ? phonePattern : undefined}
+                                title="Include at least seven digits."
+                                required={account.phone !== user.phone}
+                                onChange={handleChange}
+                                disabled={!isEditing || pending}
+                            />
+                        </div>
+                    </div>
+                </section>
 
-                                <button type="submit" className="save-account-button" disabled={pending}>
-                                    {pending ? 'Saving…' : 'Save Changes'}
-                                </button>
-                            </>
-                        ) : (
+                <section className="account-section">
+                    <h2>Address Information</h2>
+
+                    <div className="account-grid">
+                        <div className="account-field full-width">
+                            <label htmlFor="account-address">Street Address</label>
+                            <input
+                                id="account-address" name="address" maxLength={200}
+                                value={account.address ?? ''}
+                                onChange={handleChange}
+                                disabled={!isEditing || pending}
+                            />
+                        </div>
+
+                        <div className="account-field">
+                            <label htmlFor="account-city">City</label>
+                            <input
+                                id="account-city" name="city" maxLength={100}
+                                value={account.city ?? ''}
+                                onChange={handleChange}
+                                disabled={!isEditing || pending}
+                            />
+                        </div>
+
+                        <div className="account-field">
+                            <label htmlFor="account-state">State</label>
+                            <input
+                                id="account-state" name="state" maxLength={100}
+                                value={account.state ?? ''}
+                                onChange={handleChange}
+                                disabled={!isEditing || pending}
+                            />
+                        </div>
+
+                        <div className="account-field">
+                            <label htmlFor="account-zipCode">ZIP Code</label>
+                            <input
+                                id="account-zipCode" name="zipCode" maxLength={20}
+                                value={account.zipCode ?? ''}
+                                onChange={handleChange}
+                                disabled={!isEditing || pending}
+                            />
+                        </div>
+                    </div>
+                </section>
+
+                {error && <p role="alert">{error}</p>}
+                {message && <p className="account-message" role="status">{message}</p>}
+
+                <div className="account-actions">
+                    {isEditing ? (
+                        <>
                             <button
                                 type="button"
-                                className="edit-account-button"
+                                className="cancel-edit-button"
+                                disabled={pending}
                                 onClick={() => {
-                                    setDraft(profileFields(user));
+                                    setDraft(null);
+                                    setError('');
                                     setMessage('');
                                 }}
                             >
-                                Edit Information
+                                Cancel
                             </button>
-                        )}
-                    </div>
 
-                </form>
+                            <button type="submit" className="save-account-button" disabled={pending}>
+                                {pending ? 'Saving…' : 'Save Changes'}
+                            </button>
+                        </>
+                    ) : (
+                        <button
+                            type="button"
+                            className="edit-account-button"
+                            onClick={() => {
+                                setDraft(profileFields(user));
+                                setMessage('');
+                            }}
+                        >
+                            Edit Information
+                        </button>
+                    )}
+                </div>
 
-                <section className="account-logout">
-                    <h2>Account Actions</h2>
-                    <p>Want to leave your account?</p>
+            </form>
 
-                    <button
-                        className="logout-button"
-                        onClick={onLogout}
-                        disabled={logoutPending || pending}
-                    >
-                        Log Out
-                    </button>
-                </section>
+            {!internal && <section className="account-logout">
+                <h2>Account Actions</h2>
+                <p>Want to leave your account?</p>
 
-            </main>
-        </div>
+                <button
+                    className="logout-button"
+                    onClick={onLogout}
+                    disabled={logoutPending || pending}
+                >
+                    Log Out
+                </button>
+            </section>}
+        </main>
     );
+
+    return internal
+        ? <AdminLayout page="account" user={user} onNavigate={onNavigate} onLogout={onLogout}
+            logoutDisabled={logoutPending || pending}>{content}</AdminLayout>
+        : <div className="account-page">
+            <AdopterNavigation user={user} currentPage="account" onNavigate={onNavigate} />
+            {content}
+        </div>;
 }
 
 export default Account;

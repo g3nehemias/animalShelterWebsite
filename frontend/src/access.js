@@ -6,7 +6,7 @@ export function hasPermission(user, permission) {
   if (!internalRoles.includes(user?.role) || user.accountStatus !== 'Active' || user.staff?.employmentStatus !== 'Active') return false;
   if (permission === 'users') return user.role === 'Administrator';
   if (['staff-schedule', 'volunteers'].includes(permission)) return user.role === 'Manager' || user.role === 'Administrator';
-  if (permission === 'edit-medical-records') return user.staff.isVeterinarian;
+  if (permission === 'edit-medical-records') return true;
   return operations.includes(permission);
 }
 

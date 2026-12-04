@@ -8,7 +8,6 @@ export function AuthCard({ title, description, children }) {
     <main className="login-page">
       <section className="login-card">
         <div className="brand">
-          <div className="brand-icon" />
           <h1>Animal Shelter</h1>
           <p>Every animal deserves a loving home.</p>
         </div>

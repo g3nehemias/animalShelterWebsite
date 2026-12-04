@@ -1,5 +1,5 @@
-export default function AdopterNavigation({ user, onNavigate, currentPage, dashboard = false }) {
-    const links = dashboard ? [['admin-dashboard', 'Dashboard']] : [
+export default function AdopterNavigation({ user, onNavigate, currentPage }) {
+    const links = [
         ['home', 'Home'],
         ['animals', 'Browse Animals'],
         ['volunteer', 'Volunteer'],
@@ -9,7 +9,7 @@ export default function AdopterNavigation({ user, onNavigate, currentPage, dashb
     links.push(user ? ['account', 'Account'] : ['login', 'Sign In']);
 
     return (
-        <nav className="navbar" aria-label={dashboard ? 'Account navigation' : 'Shelter navigation'}>
+        <nav className="navbar" aria-label="Shelter navigation">
             <div className="navbar-brand">Animal Shelter Management System</div>
             <div className="navbar-links">
                 {links.map(([page, label]) => (

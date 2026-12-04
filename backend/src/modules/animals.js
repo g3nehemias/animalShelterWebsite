@@ -13,12 +13,17 @@ const publicFields = {
   description: true, color: true, location: true, photoUrl: true, adoptionStatus: true
 };
 const staffFields = { ...publicFields, admissionDate: true, intakeWeightLb: true, archivedAt: true, archiveReason: true };
-const visibleAnimal = { archivedAt: null, adoptionStatus: { in: publicStatuses } };
-const notFound = () => new ApiError(404, 'ANIMAL_NOT_FOUND', 'Animal not found.');
+export const visibleAnimal = { archivedAt: null, adoptionStatus: { in: publicStatuses } };
+export const animalNotFound = () => new ApiError(404, 'ANIMAL_NOT_FOUND', 'Animal not found.');
 const equals = (value) => ({ equals: value, mode: 'insensitive' });
 const contains = (value) => ({ contains: value.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' });
 const pageArgs = ({ page, limit }) => ({ skip: (page - 1) * limit, take: limit });
 const snapshot = { isolationLevel: 'RepeatableRead' };
+
+export async function lockAnimal(tx, id) {
+  const rows = await tx.$queryRaw`SELECT animal_id FROM animals WHERE animal_id = ${id} FOR UPDATE`;
+  if (!rows.length) throw animalNotFound();
+}
 
 function catalogFilter(query) {
   const { q, species, breed, gender, size, location, minAge, maxAge, status, archived } = query;
@@ -59,14 +64,9 @@ export function createAnimalRoutes({ db, config, clock = () => new Date() }) {
   function get(select, scope = {}) {
     return async (_request, response) => {
       const animal = await db.animal.findUnique({ where: { id: response.locals.input.params.animalId, ...scope }, select });
-      if (!animal) throw notFound();
+      if (!animal) throw animalNotFound();
       sendSuccess(response, { animal });
     };
-  }
-
-  async function lockAnimal(tx, id) {
-    const rows = await tx.$queryRaw`SELECT animal_id FROM animals WHERE animal_id = ${id} FOR UPDATE`;
-    if (!rows.length) throw notFound();
   }
 
   function write(action, operation, status = 200) {
@@ -152,7 +152,7 @@ export function createAnimalRoutes({ db, config, clock = () => new Date() }) {
       const userId = response.locals.auth.user.id;
       await db.$transaction(async (tx) => {
         await lockAnimal(tx, animalId);
-        if (!await tx.animal.findUnique({ where: { id: animalId, ...visibleAnimal }, select: { id: true } })) throw notFound();
+        if (!await tx.animal.findUnique({ where: { id: animalId, ...visibleAnimal }, select: { id: true } })) throw animalNotFound();
         await tx.favoriteAnimal.createMany({ data: { userId, animalId }, skipDuplicates: true });
       });
       sendSuccess(response, { animalId, saved: true });

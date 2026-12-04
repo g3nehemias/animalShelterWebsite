@@ -10,34 +10,28 @@ import { useAction } from '../useAction.js';
 import AnimalFields from './AnimalFields.jsx';
 import ArchiveAnimal from './ArchiveAnimal.jsx';
 import AdoptionAppointmentsPanel from './AdoptionAppointmentsPanel.jsx';
+import AdminHealthSummary from './AdminHealthSummary.jsx';
+import MedicalRecordsPanel from './MedicalRecordsPanel.jsx';
+import { medicalRecordsPath } from '../medicalData.js';
 import ApplicationActions from './ApplicationActions.jsx';
 
 function AdminAnimalProfile({
     animal,
-    medicalRecords,
     onNavigate,
     onAnimalChanged,
-    onAddMedicalRecord
+    canCreateMedicalRecords
 }) {
-    const canAddRecords = !animal.archivedAt;
     const [activeTab, setActiveTab] = useState('Overview');
     const save = useAction();
-    const [showMedicalForm, setShowMedicalForm] = useState(false);
 
     const [form, setForm] = useState(null);
-
-    const [medicalForm, setMedicalForm] = useState({
-        date: '',
-        type: 'Checkup',
-        veterinarian: '',
-        treatment: '',
-        notes: ''
-    });
 
     const applicationPath = `/staff/applications?animalId=${animal.id}`;
     const applicationData = useAnimalData(activeTab === 'Adoption History' ? applicationPath + '&status=Completed'
         : ['Overview', 'Applications'].includes(activeTab) ? applicationPath : null, readAllPages);
     const appointmentCount = useAnimalData(activeTab === 'Overview' ? `/staff/adoption-appointments?animalId=${animal.id}&limit=1` : null);
+
+    const medicalCount = useAnimalData(activeTab === 'Overview' ? medicalRecordsPath(animal.id) + '?limit=1' : null);
 
     function refreshAdoptions() {
         applicationData.reload();
@@ -65,36 +59,6 @@ function AdminAnimalProfile({
         });
     }
 
-    function handleMedicalChange(event) {
-        const { name, value } = event.target;
-
-        setMedicalForm((previous) => ({
-            ...previous,
-            [name]: value
-        }));
-    }
-
-    function handleMedicalSubmit(event) {
-        event.preventDefault();
-        if (!canAddRecords) return;
-
-        onAddMedicalRecord({
-            ...medicalForm,
-            id: Date.now(),
-            animalId: animal.id
-        });
-
-        setMedicalForm({
-            date: '',
-            type: 'Checkup',
-            veterinarian: '',
-            treatment: '',
-            notes: ''
-        });
-
-        setShowMedicalForm(false);
-    }
-
     const tabs = [
         'Overview',
         'Medical Records',
@@ -104,7 +68,7 @@ function AdminAnimalProfile({
     ];
 
     return (
-        <div className="animal-profile-page">
+        <main className="admin-main animal-profile-page">
             <header className="animal-profile-header">
                 <button
                     className="profile-back-button"
@@ -219,10 +183,11 @@ function AdminAnimalProfile({
                     {animal.description && <p>{animal.description}</p>}
                     {animal.archivedAt && <p><strong>Archive reason:</strong> {animal.archiveReason}</p>}
                     <h2 className="profile-overview-subheading">Record Summary</h2>
+                    {medicalCount.error && <p role="alert">Medical record count unavailable. <button type="button" onClick={medicalCount.reload}>Retry</button></p>}
 
                     <div className="profile-summary-grid">
                         <div>
-                            <strong>{medicalRecords.length}</strong>
+                            <strong>{medicalCount.loading ? '…' : medicalCount.data?.total ?? '—'}</strong>
                             <span>Medical Records</span>
                         </div>
                         <div>
@@ -237,97 +202,12 @@ function AdminAnimalProfile({
                 </section>
             )}
 
+            {activeTab === 'Overview' && <AdminHealthSummary animal={animal} />}
+
             {activeTab === 'Medical Records' && (
                 <section className="profile-content-card">
-                    <div className="profile-section-heading">
-                        <div>
-                            <h2>Medical Records</h2>
-                            <p>Medical records demo. Entries are kept for this page session.</p>
-                            <p>Medical history and treatments for {animal.name}.</p>
-                        </div>
-
-                        {canAddRecords && (
-                            <button onClick={() => setShowMedicalForm(!showMedicalForm)}>
-                                {showMedicalForm ? 'Cancel' : '+ Add Record'}
-                            </button>
-                        )}
-                    </div>
-
-                    {canAddRecords && showMedicalForm && (
-                        <form className="profile-entry-form" onSubmit={handleMedicalSubmit}>
-                            <div className="profile-form-grid">
-                                <div>
-                                    <label>Date</label>
-                                    <input
-                                        type="date"
-                                        name="date"
-                                        value={medicalForm.date}
-                                        onChange={handleMedicalChange}
-                                        required
-                                    />
-                                </div>
-                                <div>
-                                    <label>Record Type</label>
-                                    <select
-                                        name="type"
-                                        value={medicalForm.type}
-                                        onChange={handleMedicalChange}
-                                    >
-                                        <option>Checkup</option>
-                                        <option>Vaccination</option>
-                                        <option>Treatment</option>
-                                        <option>Surgery</option>
-                                        <option>Other</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label>Veterinarian</label>
-                                    <input
-                                        name="veterinarian"
-                                        value={medicalForm.veterinarian}
-                                        onChange={handleMedicalChange}
-                                        required
-                                    />
-                                </div>
-                                <div>
-                                    <label>Treatment</label>
-                                    <input
-                                        name="treatment"
-                                        value={medicalForm.treatment}
-                                        onChange={handleMedicalChange}
-                                        required
-                                    />
-                                </div>
-                                <div className="profile-full-width">
-                                    <label>Notes</label>
-                                    <textarea
-                                        name="notes"
-                                        value={medicalForm.notes}
-                                        onChange={handleMedicalChange}
-                                    />
-                                </div>
-                            </div>
-                            <button type="submit">Save Medical Record</button>
-                        </form>
-                    )}
-
-                    {medicalRecords.length === 0 ? (
-                        <p className="profile-empty-state">No medical records have been added for this animal.</p>
-                    ) : (
-                        <div className="profile-record-list">
-                            {medicalRecords.map((record) => (
-                                <article className="profile-record" key={record.id}>
-                                    <div>
-                                        <h3>{record.type}</h3>
-                                        <span>{record.date}</span>
-                                    </div>
-                                    <p><strong>Veterinarian:</strong> {record.veterinarian}</p>
-                                    <p><strong>Treatment:</strong> {record.treatment}</p>
-                                    {record.notes && <p>{record.notes}</p>}
-                                </article>
-                            ))}
-                        </div>
-                    )}
+                    <h2>Medical Records</h2>
+                    <MedicalRecordsPanel animal={animal} canCreate={canCreateMedicalRecords} />
                 </section>
             )}
 
@@ -364,7 +244,7 @@ function AdminAnimalProfile({
                 </section>
             )}
 
-        </div>
+        </main>
     );
 }
 

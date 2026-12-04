@@ -14,6 +14,7 @@ import AnimalDetails from './pages/AnimalDetails';
 import AdoptionApplication from './pages/AdoptionApplication';
 import MyApplications from './pages/MyApplications';
 import Account from './pages/Account';
+import AdminLayout from './pages/AdminLayout.jsx';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminAnimals from './pages/AdminAnimals';
 import AdminApplications from './pages/AdminApplications';
@@ -41,7 +42,6 @@ function App({ initialRoute }) {
   } = useSession();
   const login = useAction();
   const logout = useAction();
-  const [medicalRecords, setMedicalRecords] = useState([]);
   const [showPassword, setShowPassword] = useState(false);
   const [inventory, setInventory] = useState([
     {
@@ -118,8 +118,9 @@ function App({ initialRoute }) {
   function handleAddShift(shift) {
     if (!hasPermission('staff-schedule')) return;
 
+    const newShift = { ...shift, id: Date.now() };
     setSchedules((previousSchedules) => [
-      shift,
+      newShift,
       ...previousSchedules
     ]);
   }
@@ -173,15 +174,6 @@ function App({ initialRoute }) {
     );
   }
 
-  function handleAddMedicalRecord(record) {
-    if (!hasPermission('edit-medical-records')) return;
-
-    setMedicalRecords((previousRecords) => [
-      record,
-      ...previousRecords
-    ]);
-  }
-
   function handleLogout() {
     logout.run(async () => {
       await accountApi.logout();
@@ -201,7 +193,12 @@ function App({ initialRoute }) {
     notice = <p className="session-notice" role={logout.error ? 'alert' : 'status'}>{logout.error || 'Signing out…'}</p>;
   }
 
-  return <>{notice}{renderPage()}</>;
+  const content = renderPage();
+  const sharedLayout = currentPage.startsWith('admin-') && currentPage !== 'admin-volunteers';
+  return <>{notice}{sharedLayout
+    ? <AdminLayout page={currentPage} user={currentUser} onNavigate={navigate} onLogout={handleLogout}
+        logoutDisabled={logout.pending}>{content}</AdminLayout>
+    : content}</>;
 
   function renderPage() {
     if (currentPage === 'forbidden') {
@@ -246,7 +243,7 @@ function App({ initialRoute }) {
     }
 
     if (currentPage === 'admin-volunteers') {
-      return <AdminVolunteers user={currentUser} onNavigate={navigate} onLogout={handleLogout} />;
+      return <AdminVolunteers user={currentUser} onNavigate={navigate} onLogout={handleLogout} logoutPending={logout.pending} />;
     }
 
     if (requestsProfile && !selectedAnimal) {
@@ -312,8 +309,6 @@ function App({ initialRoute }) {
     if (currentPage === 'admin-dashboard') {
       return (
         <AdminDashboard
-          onNavigate={navigate}
-          onLogout={handleLogout}
           currentUser={currentUser}
           hasPermission={hasPermission}
         />
@@ -324,7 +319,6 @@ function App({ initialRoute }) {
       return (
           <AdminAnimals
               onNavigate={navigate}
-              onLogout={handleLogout}
               currentUser={currentUser}
               hasPermission={hasPermission}
           />
@@ -338,34 +332,22 @@ function App({ initialRoute }) {
         <AdminAnimalProfile
             key={animal.id}
             animal={animal}
-            medicalRecords={medicalRecords.filter(
-                (record) => Number(record.animalId) === animal.id
-            )}
             onNavigate={navigate}
             onAnimalChanged={selected.reload}
-            onAddMedicalRecord={handleAddMedicalRecord}
+            canCreateMedicalRecords={hasPermission('edit-medical-records')}
         />
       );
     }
 
     if (currentPage === 'admin-applications') {
       return (
-        <AdminApplications
-          onNavigate={navigate}
-          onLogout={handleLogout}
-          currentUser={currentUser}
-          hasPermission={hasPermission}
-        />
+        <AdminApplications currentUser={currentUser} />
       );
     }
 
     if (currentPage === 'admin-medical-records') {
       return (
         <AdminMedicalRecords
-          medicalRecords={medicalRecords}
-          onNavigate={navigate}
-          onAddRecord={handleAddMedicalRecord}
-          onLogout={handleLogout}
           currentUser={currentUser}
           hasPermission={hasPermission}
         />
@@ -382,12 +364,7 @@ function App({ initialRoute }) {
 
     if (currentPage === 'admin-appointments') {
       return (
-        <AdminAppointments
-          onNavigate={navigate}
-          onLogout={handleLogout}
-          currentUser={currentUser}
-          hasPermission={hasPermission}
-        />
+        <AdminAppointments currentUser={currentUser} />
       );
     }
 
@@ -395,11 +372,9 @@ function App({ initialRoute }) {
       return (
         <AdminInventory
           inventory={inventory}
-          onNavigate={navigate}
           onAddItem={handleAddItem}
           onUpdateItem={handleUpdateItem}
           onDeleteItem={handleDeleteItem}
-          onLogout={handleLogout}
           currentUser={currentUser}
           hasPermission={hasPermission}
         />
@@ -409,7 +384,6 @@ function App({ initialRoute }) {
     if (currentPage === 'admin-users') {
       return (
           <AdminUsers
-              onNavigate={navigate}
               onSelfUpdated={(user, sessionRevoked) => {
                   setCurrentUser(sessionRevoked ? null : user);
                   if (sessionRevoked) {
@@ -418,7 +392,6 @@ function App({ initialRoute }) {
                       navigate('login');
                   }
               }}
-              onLogout={handleLogout}
               currentUser={currentUser}
           />
       );
@@ -429,11 +402,9 @@ function App({ initialRoute }) {
         <AdminStaffSchedule
             users={scheduleUsers}
             schedules={schedules}
-            onNavigate={navigate}
             onAddShift={handleAddShift}
             onUpdateShift={handleUpdateShift}
             onDeleteShift={handleDeleteShift}
-            onLogout={handleLogout}
             currentUser={currentUser}
             hasPermission={hasPermission}
         />
@@ -441,7 +412,7 @@ function App({ initialRoute }) {
     }
 
     return (
-      <AuthCard title="Welcome Back!" description="Sign in to continue to your account">
+      <AuthCard title="Sign In">
         {restoreError && !currentUser && !sessionMessage && (
           <div className="login-message">
             <p role="alert">{restoreError}</p>
@@ -459,17 +430,14 @@ function App({ initialRoute }) {
             <input id="password" name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Enter your password" maxLength={256} required />
           </div>
           <div className="login-options">
+            <button type="button" className="text-button" aria-controls="password" onClick={() => setShowPassword(!showPassword)}>
+              {showPassword ? 'Hide password' : 'Show password'}
+            </button>
             <button type="button" className="text-button" disabled={login.pending} onClick={() => navigate('forgot-password')}>Forgot password?</button>
           </div>
           <button type="submit" className="login-button" disabled={login.pending}>{login.pending ? 'Signing In…' : 'Sign In'}</button>
-          <button type="button" className="show-password-button" onClick={() => setShowPassword(!showPassword)}>
-            {showPassword ? 'Hide password' : 'Show password'}
-          </button>
           {login.error && <p className="login-message" role="alert">{login.error}</p>}
         </form>
-        <div className="signup-link">
-          <button type="button" className="text-button" onClick={() => navigate('animals')}>Browse Animals</button>
-        </div>
         {!currentUser && (
           <div className="signup-link">
             Don't have an account?{' '}

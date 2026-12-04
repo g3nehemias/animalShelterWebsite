@@ -1,9 +1,3 @@
-.admin-page {
-    display: flex;
-    min-height: 100vh;
-    background-color: #EDE9DF;
-}
-
 .appointment-content {
     padding: 25px;
 }

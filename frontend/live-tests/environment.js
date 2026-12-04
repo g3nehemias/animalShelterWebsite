@@ -17,6 +17,7 @@ import { createAccountMailer } from '../../backend/src/modules/account-mail.js';
 import { createAccountRoutes } from '../../backend/src/modules/account-routes.js';
 import { createAnimalRoutes } from '../../backend/src/modules/animals.js';
 import { createAdoptionRoutes } from '../../backend/src/modules/adoption.js';
+import { createMedicalRoutes } from '../../backend/src/modules/medical.js';
 import { createVolunteerRoutes } from '../../backend/src/modules/volunteer.js';
 import viteConfig from '../vite.config.js';
 
@@ -117,7 +118,7 @@ export async function withLiveServers(isolated, database, run) {
     }, [origin]);
     const routes = [createAccountRoutes({ db: database.client, config, mailer: createAccountMailer(config, logger), logger }),
       createAnimalRoutes({ db: database.client, config }), createAdoptionRoutes({ db: database.client, config }),
-      createVolunteerRoutes({ db: database.client, config })];
+      createVolunteerRoutes({ db: database.client, config }), createMedicalRoutes({ db: database.client, config })];
     const accountApp = createApp({ allowedOrigins: [origin], checkDatabase: database.check, routes, logger });
     app = (request, response) => {
       response.setHeader('X-ASMS-Live-Test', runId);

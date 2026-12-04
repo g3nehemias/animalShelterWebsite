@@ -14,11 +14,9 @@ const emptyForm = {
 function AdminStaffSchedule({
     users,
     schedules,
-    onNavigate,
     onAddShift,
     onUpdateShift,
     onDeleteShift,
-    onLogout,
     currentUser,
     hasPermission
 }) {
@@ -118,10 +116,7 @@ function AdminStaffSchedule({
         if (editingShift) {
             onUpdateShift(editingShift.id, shiftData);
         } else {
-            onAddShift({
-                ...shiftData,
-                id: Date.now()
-            });
+            onAddShift(shiftData);
         }
 
         setFormData(emptyForm);
@@ -168,324 +163,244 @@ function AdminStaffSchedule({
     }
 
     return (
-        <div className="admin-page">
-            <aside className="admin-sidebar">
-                <div className="admin-brand">
-                    <h2>Animal Shelter</h2>
-                    <p>Management System</p>
+        <main className="schedule-main">
+            <header className="schedule-header">
+                <div>
+                    <h1>Staff Schedule</h1>
+                    <p>Organize and manage employee work shifts.</p>
                 </div>
 
-                <nav className="admin-menu">
-                    <button
-                        className="admin-menu-item"
-                        onClick={() => onNavigate('admin-dashboard')}
-                    >
-                        Dashboard
-                    </button>
+                <span className="admin-role">{currentUser?.role}</span>
 
                     <button
-                        className="admin-menu-item"
-                        onClick={() => onNavigate('admin-animals')}
+                        className="schedule-add-button"
+                        onClick={handleOpenAddForm}
                     >
-                        Animal Management
+                        + Add Shift
                     </button>
+            </header>
 
-                    {hasPermission('applications') && (
-                        <button
-                            className="admin-menu-item"
-                            onClick={() => onNavigate('admin-applications')}
-                        >
-                            Applications
-                        </button>
-                    )}
+            <section className="schedule-stats">
+                <div className="schedule-stat-card">
+                    <span>Total Shifts</span>
+                    <h2>{totalShifts}</h2>
+                </div>
 
-                    {hasPermission('medical-records') && (
-                        <button
-                            className="admin-menu-item"
-                            onClick={() => onNavigate('admin-medical-records')}
-                        >
-                            Medical Records
-                        </button>
-                    )}
+                <div className="schedule-stat-card">
+                    <span>Scheduled Shifts</span>
+                    <h2>{scheduledShifts}</h2>
+                </div>
 
-                    {hasPermission('appointments') && (
-                        <button
-                            className="admin-menu-item"
-                            onClick={() => onNavigate('admin-appointments')}
-                        >
-                            Appointments
-                        </button>
-                    )}
+                <div className="schedule-stat-card">
+                    <span>Completed Shifts</span>
+                    <h2>{completedShifts}</h2>
+                </div>
+            </section>
 
-                    {hasPermission('inventory') && (
-                        <button
-                            className="admin-menu-item"
-                            onClick={() => onNavigate('admin-inventory')}
-                        >
-                            Inventory
-                        </button>
-                    )}
-
-                    {hasPermission('staff-schedule') && (
-                        <button className="admin-menu-item active">
-                            Staff Schedule
-                        </button>
-                    )}
-
-                    {hasPermission('users') && (
-                        <button
-                            className="admin-menu-item"
-                            onClick={() => onNavigate('admin-users')}
-                        >
-                            User Management
-                        </button>
-                    )}
-                </nav>
-
-                <button className="admin-logout" onClick={onLogout}>
-                    Log Out
-                </button>
-            </aside>
-
-            <main className="schedule-main">
-                <header className="schedule-header">
-                    <div>
-                        <h1>Staff Schedule</h1>
-                        <p>Organize and manage employee work shifts.</p>
-                    </div>
-                    
-                    <span className="admin-role">{currentUser?.role}</span>
+            {showForm && (
+                <section className="schedule-form-card">
+                    <div className="schedule-form-heading">
+                        <h2>
+                            {editingShift ? 'Edit Shift' : 'Add New Shift'}
+                        </h2>
 
                         <button
-                            className="schedule-add-button"
-                            onClick={handleOpenAddForm}
+                            type="button"
+                            onClick={() => setShowForm(false)}
                         >
-                            + Add Shift
+                            ✕
                         </button>
-                </header>
-
-                <section className="schedule-stats">
-                    <div className="schedule-stat-card">
-                        <span>Total Shifts</span>
-                        <h2>{totalShifts}</h2>
                     </div>
 
-                    <div className="schedule-stat-card">
-                        <span>Scheduled Shifts</span>
-                        <h2>{scheduledShifts}</h2>
-                    </div>
+                    <form onSubmit={handleSubmit}>
+                        <div className="schedule-form-grid">
+                            <div className="schedule-form-group">
+                                <label htmlFor="staffId">Staff Member</label>
+                                <select
+                                    id="staffId"
+                                    name="staffId"
+                                    value={formData.staffId}
+                                    onChange={handleInputChange}
+                                    required
+                                >
+                                    <option value="">Select staff member</option>
 
-                    <div className="schedule-stat-card">
-                        <span>Completed Shifts</span>
-                        <h2>{completedShifts}</h2>
-                    </div>
-                </section>
+                                    {activeStaff.map((user) => (
+                                        <option key={user.id} value={user.id}>
+                                            {user.firstName} {user.lastName} ({user.role})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
 
-                {showForm && (
-                    <section className="schedule-form-card">
-                        <div className="schedule-form-heading">
-                            <h2>
-                                {editingShift ? 'Edit Shift' : 'Add New Shift'}
-                            </h2>
+                            <div className="schedule-form-group">
+                                <label htmlFor="date">Shift Date</label>
+                                <input
+                                    id="date"
+                                    type="date"
+                                    name="date"
+                                    value={formData.date}
+                                    onChange={handleInputChange}
+                                    required
+                                />
+                            </div>
 
+                            <div className="schedule-form-group">
+                                <label htmlFor="startTime">Start Time</label>
+                                <input
+                                    id="startTime"
+                                    type="time"
+                                    name="startTime"
+                                    value={formData.startTime}
+                                    onChange={handleInputChange}
+                                    required
+                                />
+                            </div>
+
+                            <div className="schedule-form-group">
+                                <label htmlFor="endTime">End Time</label>
+                                <input
+                                    id="endTime"
+                                    type="time"
+                                    name="endTime"
+                                    value={formData.endTime}
+                                    onChange={handleInputChange}
+                                    required
+                                />
+                            </div>
+
+                            <div className="schedule-form-group">
+                                <label htmlFor="status">Shift Status</label>
+                                <select
+                                    id="status"
+                                    name="status"
+                                    value={formData.status}
+                                    onChange={handleInputChange}
+                                >
+                                    <option value="Scheduled">Scheduled</option>
+                                    <option value="Completed">Completed</option>
+                                    <option value="Cancelled">Cancelled</option>
+                                </select>
+                            </div>
+
+                            <div className="schedule-form-group">
+                                <label htmlFor="notes">Notes</label>
+                                <input
+                                    id="notes"
+                                    type="text"
+                                    name="notes"
+                                    placeholder="Optional shift notes"
+                                    value={formData.notes}
+                                    onChange={handleInputChange}
+                                />
+                            </div>
+                        </div>
+
+                        <div className="schedule-form-actions">
                             <button
                                 type="button"
+                                className="schedule-cancel-button"
                                 onClick={() => setShowForm(false)}
                             >
-                                ✕
+                                Cancel
+                            </button>
+
+                            <button type="submit" className="schedule-save-button">
+                                {editingShift ? 'Save Changes' : 'Add Shift'}
                             </button>
                         </div>
+                    </form>
+                </section>
+            )}
 
-                        <form onSubmit={handleSubmit}>
-                            <div className="schedule-form-grid">
-                                <div className="schedule-form-group">
-                                    <label htmlFor="staffId">Staff Member</label>
-                                    <select
-                                        id="staffId"
-                                        name="staffId"
-                                        value={formData.staffId}
-                                        onChange={handleInputChange}
-                                        required
-                                    >
-                                        <option value="">Select staff member</option>
-
-                                        {activeStaff.map((user) => (
-                                            <option key={user.id} value={user.id}>
-                                                {user.firstName} {user.lastName} ({user.role})
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-
-                                <div className="schedule-form-group">
-                                    <label htmlFor="date">Shift Date</label>
-                                    <input
-                                        id="date"
-                                        type="date"
-                                        name="date"
-                                        value={formData.date}
-                                        onChange={handleInputChange}
-                                        required
-                                    />
-                                </div>
-
-                                <div className="schedule-form-group">
-                                    <label htmlFor="startTime">Start Time</label>
-                                    <input
-                                        id="startTime"
-                                        type="time"
-                                        name="startTime"
-                                        value={formData.startTime}
-                                        onChange={handleInputChange}
-                                        required
-                                    />
-                                </div>
-
-                                <div className="schedule-form-group">
-                                    <label htmlFor="endTime">End Time</label>
-                                    <input
-                                        id="endTime"
-                                        type="time"
-                                        name="endTime"
-                                        value={formData.endTime}
-                                        onChange={handleInputChange}
-                                        required
-                                    />
-                                </div>
-
-                                <div className="schedule-form-group">
-                                    <label htmlFor="status">Shift Status</label>
-                                    <select
-                                        id="status"
-                                        name="status"
-                                        value={formData.status}
-                                        onChange={handleInputChange}
-                                    >
-                                        <option value="Scheduled">Scheduled</option>
-                                        <option value="Completed">Completed</option>
-                                        <option value="Cancelled">Cancelled</option>
-                                    </select>
-                                </div>
-
-                                <div className="schedule-form-group">
-                                    <label htmlFor="notes">Notes</label>
-                                    <input
-                                        id="notes"
-                                        type="text"
-                                        name="notes"
-                                        placeholder="Optional shift notes"
-                                        value={formData.notes}
-                                        onChange={handleInputChange}
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="schedule-form-actions">
-                                <button
-                                    type="button"
-                                    className="schedule-cancel-button"
-                                    onClick={() => setShowForm(false)}
-                                >
-                                    Cancel
-                                </button>
-
-                                <button type="submit" className="schedule-save-button">
-                                    {editingShift ? 'Save Changes' : 'Add Shift'}
-                                </button>
-                            </div>
-                        </form>
-                    </section>
-                )}
-
-                <section className="schedule-table-card">
-                    <div className="schedule-table-heading">
-                        <div>
-                            <h2>Shift Schedule</h2>
-                            <p>View and manage assigned staff shifts.</p>
-                        </div>
-
-                        <div className="schedule-filters">
-                            <input
-                                type="text"
-                                placeholder="Search staff..."
-                                value={search}
-                                onChange={(event) => setSearch(event.target.value)}
-                            />
-
-                            <select
-                                value={statusFilter}
-                                onChange={(event) => setStatusFilter(event.target.value)}
-                            >
-                                <option value="All">All Statuses</option>
-                                <option value="Scheduled">Scheduled</option>
-                                <option value="Completed">Completed</option>
-                                <option value="Cancelled">Cancelled</option>
-                            </select>
-                        </div>
+            <section className="schedule-table-card">
+                <div className="schedule-table-heading">
+                    <div>
+                        <h2>Shift Schedule</h2>
+                        <p>View and manage assigned staff shifts.</p>
                     </div>
 
-                    <div className="schedule-table-wrapper">
-                        <table className="schedule-table">
-                            <thead>
-                                <tr>
-                                    <th>Staff Member</th>
-                                    <th>Role</th>
-                                    <th>Date</th>
-                                    <th>Hours</th>
-                                    <th>Status</th>
-                                    <th>Notes</th>
-                                    <th>Actions</th>
-                                </tr>
-                            </thead>
+                    <div className="schedule-filters">
+                        <input
+                            type="text"
+                            placeholder="Search staff..."
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                        />
 
-                            <tbody>
-                                {filteredSchedules.length > 0 ? (
-                                    filteredSchedules.map((shift) => (
-                                        <tr key={shift.id}>
-                                            <td>{shift.staffName}</td>
-                                            <td>{shift.role}</td>
-                                            <td>{formatDate(shift.date)}</td>
-                                            <td>
-                                                {formatTime(shift.startTime)} - {formatTime(shift.endTime)}
-                                            </td>
-                                            <td>
-                                                <span className={`schedule-status ${shift.status.toLowerCase()}`}>
-                                                    {shift.status}
-                                                </span>
-                                            </td>
-                                            <td>{shift.notes || '—'}</td>
-                                            <td>
-                                                <div className="schedule-actions">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleEditShift(shift)}
-                                                    >
-                                                        Edit
-                                                    </button>
+                        <select
+                            value={statusFilter}
+                            onChange={(event) => setStatusFilter(event.target.value)}
+                        >
+                            <option value="All">All Statuses</option>
+                            <option value="Scheduled">Scheduled</option>
+                            <option value="Completed">Completed</option>
+                            <option value="Cancelled">Cancelled</option>
+                        </select>
+                    </div>
+                </div>
 
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleDeleteShift(shift.id)}
-                                                    >
-                                                        Delete
-                                                    </button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ))
-                                ) : (
-                                    <tr>
-                                        <td colSpan="7" className="schedule-empty">
-                                            No shifts found.
+                <div className="schedule-table-wrapper">
+                    <table className="schedule-table">
+                        <thead>
+                            <tr>
+                                <th>Staff Member</th>
+                                <th>Role</th>
+                                <th>Date</th>
+                                <th>Hours</th>
+                                <th>Status</th>
+                                <th>Notes</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            {filteredSchedules.length > 0 ? (
+                                filteredSchedules.map((shift) => (
+                                    <tr key={shift.id}>
+                                        <td>{shift.staffName}</td>
+                                        <td>{shift.role}</td>
+                                        <td>{formatDate(shift.date)}</td>
+                                        <td>
+                                            {formatTime(shift.startTime)} - {formatTime(shift.endTime)}
+                                        </td>
+                                        <td>
+                                            <span className={`schedule-status ${shift.status.toLowerCase()}`}>
+                                                {shift.status}
+                                            </span>
+                                        </td>
+                                        <td>{shift.notes || '—'}</td>
+                                        <td>
+                                            <div className="schedule-actions">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleEditShift(shift)}
+                                                >
+                                                    Edit
+                                                </button>
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDeleteShift(shift.id)}
+                                                >
+                                                    Delete
+                                                </button>
+                                            </div>
                                         </td>
                                     </tr>
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
-                </section>
-            </main>
-        </div>
+                                ))
+                            ) : (
+                                <tr>
+                                    <td colSpan="7" className="schedule-empty">
+                                        No shifts found.
+                                    </td>
+                                </tr>
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
     );
 }
 

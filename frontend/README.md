@@ -48,7 +48,7 @@ Adopters apply from an available animal's profile. The form starts with their sa
 
 Staff, Managers, and Administrators review applications from **Applications** and the animal profile. Approving an application displays **Approved** and reserves the animal. Completion records the adoption under the animal's **Adoption History** tab. Both staff and applicant views retain the animal's name after archiving. **Appointments** manages persisted adoption appointments and their assigned employees, notes, and outcomes. The appointment list and animal profile share the same scheduling controls.
 
-Medical records remain a session-only demo. The shared appointment UI manages adoption appointments. Veterinary scheduling, outbound application notifications, and appointment reminders remain pending.
+The shared appointment UI manages adoption appointments. Veterinary scheduling, outbound application notifications, and appointment reminders remain pending.
 
 The live suite tests form submission and tracking through a browser reload, employee approval, appointment scheduling and updates, adoption completion, and historical names after archiving. It exercises the real API against a disposable database and compares the primary database's read-only fingerprints before and after. To activate Phase 4 locally after approval, follow the [Phase 4 migration steps](../backend/README.md#applying-the-phase-4-migration-to-development-after-approval).
 
@@ -61,6 +61,18 @@ Managers and Administrators use **Volunteer Management** from the internal dashb
 All shift entry and display use Central Time. Enter the next calendar date for an overnight end. If a local time is missing or repeated at a daylight saving transition, the form displays the API validation message and lets the manager pick a different time.
 
 For a manual workflow, use separate browser contexts for a guest, an Adopter, and a Manager or Administrator against a disposable deployment. Submit and approve an application, create a draft, verify that only management sees it, then publish and assign the volunteer. Verify the volunteer's schedule and the available-place count. Cancel the assignment before the shift starts and confirm the public opening and cancelled history. Set one browser to another timezone and verify that the shift still displays Central Time. The live suite exercises that flow through the configured backend, including enrollment revocation after reassignment. See the [Phase 5 migration steps](../backend/README.md#applying-the-phase-5-migration-to-development-after-approval).
+
+### Phase 6B medical records and public health summaries
+
+Active Staff, Managers, and Administrators can open **Medical Records** for shelter-wide history or open an animal's **Medical Records** tab. Search shelter-wide records by animal name and combine record type, veterinarian ID, and inclusive examination date filters. The server paginates both histories. Veterinarian IDs on historical entries remain available for filtering after the veterinarian becomes ineligible.
+
+To enter a record, select an active animal and an eligible veterinarian, choose the record type, and enter the Central Time examination date and clinical details. The form explains when no veterinarian is eligible. Administrators continue to manage the veterinarian qualification under **User Management**. Archived animals keep their medical history and summary in the staff profile.
+
+The staff animal profile's **Overview** contains **Public Health Summary**. Staff can edit vaccination status, spay/neuter status, general health summary, dietary requirements, behavioral summary, and special care requirements. The public profile displays those fields and uses **Unknown** or **Not recorded** for missing values. If a concurrent save makes the form stale, the editor discards the stale draft, reloads the current summary, and asks staff to review it before starting a fresh edit.
+
+For a manual workflow, use a disposable deployment with separate employee and guest browser contexts. Verify the empty veterinarian state before qualifying an employee as an Administrator. Create a clinical record as an active employee, reload the profile, and find the same record with global filters. Edit the public summary in two employee contexts and save one first. Confirm the other sees the conflict and the saved summary. Check the six public fields in the guest context and verify that private medical routes require sign-in. Archive the fixture animal and confirm the staff history remains readable while the public profile is unavailable.
+
+The live suite exercises medical routes through the real frontend and a disposable PostgreSQL database. It verifies teardown and compares read-only development table and sequence fingerprints.
 
 ## Manual browser checks with Mailpit
 

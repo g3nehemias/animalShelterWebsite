@@ -10,6 +10,7 @@ import { registerAuthenticationTests } from './authentication.js';
 import { registerAnimalTests } from './animal-catalog.js';
 import { registerAdoptionTests } from './adoption.js';
 import { registerVolunteerTests } from './volunteer.js';
+import { registerMedicalTests } from './medical.js';
 
 const db = new IntegrationDatabase();
 const unique = '23505';
@@ -311,6 +312,7 @@ registerAnimalTests(db);
 
 registerAdoptionTests(db);
 registerVolunteerTests(db);
+registerMedicalTests(db);
 
 test('Phase 4 upgrades legacy reservations in an independently migrated disposable database', async (context) => {
   const legacy = new IntegrationDatabase();

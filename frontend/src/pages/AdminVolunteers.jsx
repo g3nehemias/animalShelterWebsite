@@ -6,7 +6,7 @@ import { useShiftClock } from '../useShiftClock.js';
 import { centralInput, formatCentral } from '../volunteerDates.js';
 import StatusBadge from './StatusBadge.jsx';
 import { CancellationReason, ShiftTime, VolunteerConfirmation, VolunteerList } from './VolunteerShared.jsx';
-import './AdminDashboard.css';
+import AdminLayout from './AdminLayout.jsx';
 
 const paths = {
     Applications: '/staff/volunteer-applications', Opportunities: '/staff/volunteer-opportunities',
@@ -18,7 +18,7 @@ const statuses = {
     Assignments: ['Scheduled', 'Completed', 'Cancelled']
 };
 
-export default function AdminVolunteers({ user, onNavigate, onLogout }) {
+export default function AdminVolunteers({ user, onNavigate, onLogout, logoutPending }) {
     const [section, setSection] = useState('Applications');
     const save = useAction();
     const [selection, setSelection] = useState(null);
@@ -31,17 +31,8 @@ export default function AdminVolunteers({ user, onNavigate, onLogout }) {
         setSection(next);
     }
 
-    return <div className="admin-page volunteer-admin">
-        <aside className="admin-sidebar">
-            <div className="admin-brand"><h2>Animal Shelter</h2><p>Management System</p></div>
-            <nav className="admin-menu" aria-label="Internal navigation">
-                <button className="admin-menu-item" onClick={() => onNavigate('admin-dashboard')}>Dashboard</button>
-                <button className="admin-menu-item active" aria-current="page">Volunteer Management</button>
-                <button className="admin-menu-item" onClick={() => onNavigate('admin-staff-schedule')}>Staff Schedule</button>
-                <button className="admin-menu-item" onClick={() => onNavigate('account')}>My Account</button>
-            </nav>
-            <button className="admin-logout" disabled={save.pending} onClick={onLogout}>Log Out</button>
-        </aside>
+    return <AdminLayout page="admin-volunteers" user={user} onNavigate={onNavigate} onLogout={onLogout}
+        logoutDisabled={logoutPending || save.pending}>
         <main className="admin-main volunteer-content">
             <header className="admin-header">
                 <div><h1>Volunteer Management</h1><p>Review enrollment, publish shifts, and assign volunteers.</p></div>
@@ -54,7 +45,7 @@ export default function AdminVolunteers({ user, onNavigate, onLogout }) {
             <ManagementSection key={section} section={section} save={save} choose={choose} confirming={Boolean(selection)} />
             <VolunteerConfirmation selection={selection} save={save} onDismiss={() => choose(null)} />
         </main>
-    </div>;
+    </AdminLayout>;
 }
 
 function ManagementSection({ section, save, choose, confirming }) {

@@ -45,6 +45,7 @@ async function stubAccounts(page, { user = null, handlers = {} } = {}) {
     if (handler) return handler({ route, success, fail, body });
     if (method === 'GET' && pathname === '/api/v1/animals') return success({ items: catalog, total: catalog.length, page: 1, limit: 24 });
     if (method === 'GET' && /^\/animals\/\d+$/.test(path)) return success({ animal: catalog.find(({ id }) => path === `/animals/${id}`) });
+    if (method === 'GET' && /^\/animals\/\d+\/health-summary$/.test(path)) return success({ summary: {} });
     if (method === 'GET' && /^\/me\/favorites\/\d+$/.test(path)) return success({ saved: false });
     if (method === 'GET' && path === '/staff/dashboard/animals') return success({ total: 2, available: 2, adopted: 0 });
     if (method === 'GET' && path === '/staff/dashboard/applications') {
@@ -177,6 +178,82 @@ test.describe('volunteer workflows', () => {
   });
 });
 
+test('keeps authentication compact while leaving animal browsing on the public site', async ({ page }) => {
+  await stubAccounts(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/login');
+  const browse = page.getByRole('button', { name: 'Browse Animals', exact: true });
+  await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
+  await expect(page.getByText(/welcome back/i)).toHaveCount(0);
+  await expect(browse).toHaveCount(0);
+  const passwordField = page.getByLabel('Password', { exact: true });
+  await expect(passwordField).toHaveAttribute('type', 'password');
+  await page.getByRole('button', { name: 'Show password' }).click();
+  await expect(passwordField).toHaveAttribute('type', 'text');
+  await page.getByRole('button', { name: 'Hide password' }).click();
+  await expect(passwordField).toHaveAttribute('type', 'password');
+  await page.getByRole('button', { name: 'Forgot password?' }).click();
+  await expect(page.getByRole('heading', { name: 'Forgot Password?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to Sign In' }).click();
+  await page.getByRole('button', { name: 'Create One' }).click();
+  await expect(page.getByRole('heading', { name: 'Create an Account' })).toBeVisible();
+  await expect(browse).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.getByRole('button', { name: 'Sign In', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
+  await page.goto('/home');
+  await browse.click();
+  await expect(page).toHaveURL(/\/animals$/);
+});
+
+test('dashboard shows decorative icons and keeps API totals in compact responsive cards with retry', async ({ page }) => {
+  let failApplications = true;
+  await stubAccounts(page, { user: account('Administrator'), handlers: {
+    'GET /staff/dashboard/animals': ({ success }) => success({ total: 31, available: 12, adopted: 7 }),
+    'GET /staff/dashboard/applications': ({ fail, success }) => failApplications
+      ? fail(503, 'SERVICE_UNAVAILABLE', 'Unavailable') : success({ pending: 4 })
+  } });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/admin-dashboard');
+  await expect(page.getByText('Welcome back, Jamie')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('service is unavailable');
+  failApplications = false;
+  await page.getByRole('button', { name: 'Retry application metrics' }).click();
+  const cards = page.getByRole('region', { name: 'Shelter statistics' }).locator('.admin-stat-card');
+  await expect(cards).toHaveCount(4);
+  for (const [index, label, value] of [
+    [0, 'Total Animals', '31'], [1, 'Available Animals', '12'], [2, 'Pending Applications', '4'], [3, 'Adopted Animals', '7']
+  ]) {
+    const card = cards.nth(index);
+    await expect(card.getByRole('heading', { name: label, exact: true })).toBeVisible();
+    await expect(card.getByText(value, { exact: true })).toBeVisible();
+    const icon = card.locator('svg');
+    await expect(icon).toHaveAttribute('aria-hidden', 'true');
+    await expect(icon).toHaveAttribute('focusable', 'false');
+    await expect(icon).toHaveCSS('width', '20px');
+    await expect(icon.locator('..')).toHaveCSS('width', '32px');
+    await expect(card.getByRole('img')).toHaveCount(0);
+  }
+  const iconShapes = await cards.locator('svg').evaluateAll((icons) => icons.map((icon) => icon.innerHTML));
+  expect(new Set(iconShapes).size).toBe(4);
+  for (const [width, rows] of [[1440, 1], [1101, 1], [900, 2], [451, 2], [390, 4], [330, 4]]) {
+    await page.setViewportSize({ width, height: 900 });
+    const layout = await cards.evaluateAll((items) => ({
+      rows: new Set(items.map((card) => card.getBoundingClientRect().top)).size,
+      maxHeight: Math.max(...items.map((card) => card.getBoundingClientRect().height)),
+      fillsCard: items.every((card) => {
+        const [icon, label, value] = [...card.children].map((item) => item.getBoundingClientRect());
+        const rightPadding = parseFloat(getComputedStyle(card).paddingRight);
+        const valueRight = card.getBoundingClientRect().right - rightPadding - card.clientLeft;
+        return icon.right <= label.left && label.right <= value.left && Math.abs(value.right - valueRight) < 1
+          && card.scrollWidth === card.clientWidth;
+      }),
+      pageWidth: document.documentElement.scrollWidth
+    }));
+    expect(layout).toEqual({ rows, maxHeight: 56, fillsCard: true, pageWidth: width });
+  }
+});
+
 test('rejects a bad login, signs in with real request data, restores the profile and logs out', async ({ page }) => {
   const calls = await stubAccounts(page);
   await page.goto('/');
@@ -189,9 +266,9 @@ test('rejects a bad login, signs in with real request data, restores the profile
   await expect(page.getByLabel('Email Address')).toHaveValue(contact.email);
   await expect(page.getByLabel('Email Address')).toHaveAttribute('readonly', '');
   await page.getByRole('button', { name: 'Log Out' }).click();
-  await expect(page.getByRole('heading', { name: 'Welcome Back!' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
   await page.goto('/account');
-  await expect(page.getByRole('heading', { name: 'Welcome Back!' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
   expect(calls.filter(({ path }) => path === '/auth/login')).toHaveLength(2);
   expect(calls.filter(({ path }) => path === '/auth/logout')).toHaveLength(1);
 });
@@ -506,6 +583,7 @@ test('updates only permitted profile fields and shows a failed update in edit mo
 for (const role of ['Adopter', 'Staff', 'Manager', 'Administrator']) {
   test(`${role} sees only authorized navigation and protected pages`, async ({ page }) => {
     const calls = await stubAccounts(page, { user: account(role), handlers: {
+      'GET /staff/medical-records?page=1': ({ success }) => success({ items: [], total: 0, limit: 24, page: 1 }),
       'GET /staff/users?page=1': ({ success }) => success({ items: [], total: 0, limit: 25, page: 1 })
     } });
     await page.goto('/');
@@ -518,6 +596,15 @@ for (const role of ['Adopter', 'Staff', 'Manager', 'Administrator']) {
     }
     await expect(page.getByRole('button', { name: 'Staff Schedule' })).toHaveCount(['Manager', 'Administrator'].includes(role) ? 1 : 0);
     await expect(page.getByRole('button', { name: 'User Management' })).toHaveCount(role === 'Administrator' ? 1 : 0);
+    if (role !== 'Adopter') {
+      const nav = page.getByRole('navigation', { name: 'Internal navigation' });
+      const items = await nav.getByRole('button').allTextContents();
+      await nav.getByRole('button', { name: 'Medical Records', exact: true }).click();
+      await expect(nav.getByRole('button', { name: 'Medical Records', exact: true })).toHaveAttribute('aria-current', 'page');
+      await expect(nav.getByRole('button')).toHaveText(items.map((item) => item.trim()));
+      await expect(nav.getByRole('button', { name: 'Volunteer Management', exact: true })).toHaveCount(role === 'Staff' ? 0 : 1);
+      await expect(page.getByRole('button', { name: 'Log Out', exact: true })).toBeVisible();
+    }
     await page.goto('/admin-users');
     if (role === 'Administrator') {
       await expect(page.getByRole('heading', { name: 'User Management' })).toBeVisible();
@@ -528,6 +615,41 @@ for (const role of ['Adopter', 'Staff', 'Manager', 'Administrator']) {
     }
   });
 }
+
+test('Administrator can reach each internal screen from the same navigation and sign out from medical records', async ({ page }) => {
+  const listing = ({ success }) => success({ items: [], total: 0, limit: 100, page: 1 });
+  const calls = await stubAccounts(page, { user: account('Administrator'), handlers: {
+    'GET /staff/medical-records?page=1': listing,
+    'GET /staff/volunteer-applications?page=1': listing,
+    'GET /staff/animals?archived=false&page=1': listing,
+    'GET /staff/applications?limit=100&page=1': listing,
+    'GET /staff/adoption-appointments?limit=100&page=1': listing,
+    'GET /staff/users?page=1': listing
+  } });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/admin-medical-records');
+  const nav = page.getByRole('navigation', { name: 'Internal navigation' });
+  const items = [
+    'Dashboard', 'Animal Management', 'Applications', 'Medical Records', 'Appointments',
+    'Inventory', 'Staff Schedule', 'Volunteer Management', 'User Management', 'My Account'
+  ];
+  for (const [destination, heading] of [
+    ['Volunteer Management', 'Volunteer Management'], ['My Account', 'My Account'], ['Staff Schedule', 'Staff Schedule'],
+    ['Inventory', 'Inventory Management'], ['Appointments', 'Adoption Appointment Management'],
+    ['Applications', 'Application Management'], ['Animal Management', 'Animal Management'],
+    ['User Management', 'User Management'], ['Dashboard', 'Dashboard'], ['Medical Records', 'Medical Records']
+  ]) {
+    await nav.getByRole('button', { name: destination, exact: true }).click();
+    await expect(page.getByRole('heading', { name: heading, exact: true, level: 1 })).toBeVisible();
+    await expect(nav.getByRole('button')).toHaveText(items);
+    await expect(nav.getByRole('button', { name: destination, exact: true })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('button', { name: 'Log Out', exact: true })).toBeInViewport();
+  }
+  await page.getByRole('button', { name: 'Log Out', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
+  expect(calls.filter(({ method, path }) => method === 'POST' && path === '/auth/logout')).toHaveLength(1);
+  await expect(nav).toHaveCount(0);
+});
 
 test('updates activity only after interaction and handles a revoked session', async ({ page }) => {
   const calls = await stubAccounts(page, { user: account(), handlers: {
@@ -672,5 +794,5 @@ test('keeps an Administrator form open on conflict and signs out after a self-re
   await page.getByLabel('Veterinarian').check();
   await page.getByRole('button', { name: 'Save Changes' }).click();
   await expect(page.getByRole('status')).toHaveText('Account updated. Sign in again to continue.');
-  await expect(page.getByRole('heading', { name: 'Welcome Back!' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible();
 });

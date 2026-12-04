@@ -81,6 +81,14 @@ model Animal {
   archivedAt     DateTime? @map("archived_at") @db.Timestamptz(3)
   archiveReason  String?   @map("archive_reason")
 
+  vaccinationStatus       String  @default("Unknown") @map("vaccination_status") @db.VarChar(30)
+  spayNeuterStatus        String  @default("Unknown") @map("spay_neuter_status") @db.VarChar(30)
+  generalHealthSummary    String? @map("general_health_summary")
+  dietaryRequirements     String? @map("dietary_requirements")
+  behavioralSummary       String? @map("behavioral_summary")
+  specialCareRequirements String? @map("special_care_requirements")
+  healthSummaryVersion    Int     @default(0) @map("health_summary_version")
+
   applications         AdoptionApplication[]
   medicalRecords       MedicalRecord[]
   medicalAppointments  MedicalAppointment[]

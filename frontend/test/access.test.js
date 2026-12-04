@@ -4,7 +4,7 @@ import { hasPermission, resolvePage } from '../src/access.js';
 import { readRoute } from '../src/accountNavigation.js';
 import { profileChanges, validateNewPassword } from '../src/accountFields.js';
 
-test('guards internal and own-account routes using canonical roles and active veterinarian eligibility', () => {
+test('guards internal and own-account routes using canonical roles and active employment', () => {
   const adopter = { role: 'Adopter', staff: null };
   const employee = (role, isVeterinarian = false, employmentStatus = 'Active') => ({ role, accountStatus: 'Active', staff: { employmentStatus, isVeterinarian } });
   assert.equal(resolvePage('account', null), 'login');
@@ -17,7 +17,10 @@ test('guards internal and own-account routes using canonical roles and active ve
   assert.equal(resolvePage('admin-users', employee('Manager')), 'forbidden');
   assert.equal(resolvePage('admin-users', employee('Administrator')), 'admin-users');
   assert.equal(hasPermission(employee('Staff', true), 'edit-medical-records'), true);
-  assert.equal(hasPermission(employee('Administrator'), 'edit-medical-records'), false);
+  for (const role of ['Staff', 'Manager', 'Administrator']) {
+    assert.equal(hasPermission(employee(role), 'edit-medical-records'), true);
+  }
+  assert.equal(hasPermission(adopter, 'edit-medical-records'), false);
   assert.equal(hasPermission(employee('Staff', true, 'Inactive'), 'edit-medical-records'), false);
   assert.equal(hasPermission({ ...employee('Administrator'), accountStatus: 'PendingActivation' }, 'users'), false);
 });
