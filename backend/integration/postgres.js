@@ -136,6 +136,8 @@ test('03 primary keys and foreign keys are enforced', async () => {
     ${rejects(user(101, 'other@example.invalid'), unique, 'users_pkey')}
     ${rejects(staff(203, 9999), fk, 'staff_user_id_fkey')}
     ${rejects(application(400, 'Pending', 9999), fk, 'adoption_applications_animal_id_fkey')}
+    ${rejects("INSERT INTO contact_inquiries (animal_id, name, email, message) VALUES (9999, 'Guest', 'guest@example.invalid', 'Inquiry')",
+      fk, 'contact_inquiries_animal_id_fkey')}
     ${rejects('DELETE FROM users WHERE user_id = 102', fk, 'staff_user_id_fkey')}
   `);
 });

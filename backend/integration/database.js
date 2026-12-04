@@ -15,6 +15,7 @@ const baselineMigrations = ['20261123000000_init', '20261128000000_authenticatio
 const adoptionMigration = '20261129010000_adoption_workflows';
 const volunteerMigration = '20261201000000_volunteer_management';
 const medicalMigration = '20261202000000_medical_health_summaries';
+const contactMigration = '20261203000000_contact_inquiries';
 const phaseFiveMigrations = [...baselineMigrations, adoptionMigration, volunteerMigration];
 const dockerEnv = { ...process.env };
 for (const key of ['DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_TLS', 'DOCKER_TLS_VERIFY', 'DOCKER_CERT_PATH']) {
@@ -188,7 +189,7 @@ export class IntegrationDatabase {
     assert.deepEqual((await this.query(`
       SELECT migration_name FROM "_prisma_migrations"
         WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name;
-    `)).split(/\r?\n/), [...phaseFiveMigrations, medicalMigration]);
+    `)).split(/\r?\n/), [...phaseFiveMigrations, medicalMigration, contactMigration]);
     url.pathname = `/${this.#database}`;
     this.#runtimeConfiguration = {
       url: url.href,

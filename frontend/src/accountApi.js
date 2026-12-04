@@ -103,6 +103,7 @@ export function createAccountApi(base = '/api/v1', fetchRequest = globalThis.fet
 
   return {
     readAnimalData: (path) => request(path),
+    submitInquiry: (body) => post('/inquiries', body),
     createMedicalRecord: (animalId, body) => post(`/staff/animals/${animalId}/medical-records`, body),
     updateHealthSummary: (animalId, body) => patch(`/staff/animals/${animalId}/health-summary`, body),
     readVolunteerData: (path) => request(path),

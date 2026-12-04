@@ -15,6 +15,8 @@ import AdoptionApplication from './pages/AdoptionApplication';
 import MyApplications from './pages/MyApplications';
 import Account from './pages/Account';
 import AdminLayout from './pages/AdminLayout.jsx';
+import AdminInquiries from './pages/AdminInquiries.jsx';
+import Contact from './pages/Contact.jsx';
 import AdminDashboard from './pages/AdminDashboard';
 import AdminAnimals from './pages/AdminAnimals';
 import AdminApplications from './pages/AdminApplications';
@@ -84,7 +86,8 @@ function App({ initialRoute }) {
   const [schedules, setSchedules] = useState([]);
   const currentPage = resolvePage(route.page, currentUser);
   const isInternalProfile = currentPage === 'admin-animal-profile';
-  const requestsProfile = isInternalProfile || ['animal-details', 'application'].includes(currentPage);
+  const requestsProfile = isInternalProfile || ['animal-details', 'application'].includes(currentPage)
+    || (currentPage === 'contact' && route.animalId !== undefined);
   const validAnimalId = Number.isInteger(route.animalId) && route.animalId > 0 && route.animalId <= 2147483647;
   const animalPath = requestsProfile && validAnimalId
     ? (isInternalProfile ? '/staff/animals/' : '/animals/') + route.animalId
@@ -268,6 +271,10 @@ function App({ initialRoute }) {
         );
     }
 
+    if (currentPage === 'contact') {
+      return <Contact key={selectedAnimal?.id ?? 'general'} user={currentUser} animal={selectedAnimal} onNavigate={navigate} />;
+    }
+
     if (currentPage === 'application') {
         if (selectedAnimal.adoptionStatus !== 'Available') {
           return <AuthCard title="Animal is no longer available">
@@ -366,6 +373,10 @@ function App({ initialRoute }) {
       return (
         <AdminAppointments currentUser={currentUser} />
       );
+    }
+
+    if (currentPage === 'admin-inquiries') {
+      return <AdminInquiries />;
     }
 
     if (currentPage === 'admin-inventory') {

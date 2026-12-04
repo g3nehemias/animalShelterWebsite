@@ -7,6 +7,7 @@ const destinations = [
     ['admin-applications', 'Applications'],
     ['admin-medical-records', 'Medical Records'],
     ['admin-appointments', 'Appointments'],
+    ['admin-inquiries', 'Inquiries'],
     ['admin-inventory', 'Inventory'],
     ['admin-staff-schedule', 'Staff Schedule'],
     ['admin-volunteers', 'Volunteer Management'],

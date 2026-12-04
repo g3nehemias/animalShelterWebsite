@@ -458,7 +458,7 @@ test.describe('local appointment dates', () => {
       'GET /me/favorites?page=1': ({ success }) => success({ items: [], total: 0, page: 1, limit: 25 })
     } });
     const navigation = page.getByRole('navigation', { name: 'Shelter navigation' });
-    const links = ['Home', 'Browse Animals', 'Volunteer', 'My Applications', 'Favorites', 'My Volunteer Schedule', 'Account'];
+    const links = ['Home', 'Browse Animals', 'Volunteer', 'Contact', 'My Applications', 'Favorites', 'My Volunteer Schedule', 'Account'];
     for (const path of ['/', '/animals', '/animals/2', '/account', '/applications', '/favorites']) {
       await page.goto(path);
       await expect(navigation.getByRole('button')).toHaveText(links);
@@ -624,18 +624,19 @@ test('Administrator can reach each internal screen from the same navigation and 
     'GET /staff/animals?archived=false&page=1': listing,
     'GET /staff/applications?limit=100&page=1': listing,
     'GET /staff/adoption-appointments?limit=100&page=1': listing,
+    'GET /staff/inquiries?page=1': listing,
     'GET /staff/users?page=1': listing
   } });
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/admin-medical-records');
   const nav = page.getByRole('navigation', { name: 'Internal navigation' });
   const items = [
-    'Dashboard', 'Animal Management', 'Applications', 'Medical Records', 'Appointments',
+    'Dashboard', 'Animal Management', 'Applications', 'Medical Records', 'Appointments', 'Inquiries',
     'Inventory', 'Staff Schedule', 'Volunteer Management', 'User Management', 'My Account'
   ];
   for (const [destination, heading] of [
     ['Volunteer Management', 'Volunteer Management'], ['My Account', 'My Account'], ['Staff Schedule', 'Staff Schedule'],
-    ['Inventory', 'Inventory Management'], ['Appointments', 'Adoption Appointment Management'],
+    ['Inventory', 'Inventory Management'], ['Appointments', 'Adoption Appointment Management'], ['Inquiries', 'Shelter Inquiries'],
     ['Applications', 'Application Management'], ['Animal Management', 'Animal Management'],
     ['User Management', 'User Management'], ['Dashboard', 'Dashboard'], ['Medical Records', 'Medical Records']
   ]) {

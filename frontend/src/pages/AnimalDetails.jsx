@@ -66,6 +66,9 @@ function AnimalDetails({ animal, onNavigate, user }) {
                     <p>{animal.description || 'Contact the shelter to learn more about this animal.'}</p>
                     {animal.color && <p><strong>Color:</strong> {animal.color}</p>}
                     {animal.location && <p><strong>Location:</strong> {animal.location}</p>}
+                    <button type="button" className="text-button" onClick={() => onNavigate('contact', animal)}>
+                        Ask about {animal.name}
+                    </button>
                 </section>
 
                 <section className="animal-care">

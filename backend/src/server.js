@@ -10,6 +10,7 @@ import { createAnimalRoutes } from './modules/animals.js';
 import { createAdoptionRoutes } from './modules/adoption.js';
 import { createVolunteerRoutes } from './modules/volunteer.js';
 import { createMedicalRoutes } from './modules/medical.js';
+import { createContactRoutes } from './modules/contact.js';
 import { pruneExpired } from './modules/sessions.js';
 import { minute } from './modules/tokens.js';
 
@@ -36,7 +37,8 @@ async function main() {
     createAnimalRoutes({ db: database.client, config: accountConfig }),
     createAdoptionRoutes({ db: database.client, config: accountConfig }),
     createVolunteerRoutes({ db: database.client, config: accountConfig }),
-    createMedicalRoutes({ db: database.client, config: accountConfig })
+    createMedicalRoutes({ db: database.client, config: accountConfig }),
+    createContactRoutes({ db: database.client, config: accountConfig })
   ];
   const app = createApp({ allowedOrigins: config.allowedOrigins, checkDatabase: database?.check, routes });
   const runtime = await startHttpServer({ app, host: config.host, port: config.port, database });

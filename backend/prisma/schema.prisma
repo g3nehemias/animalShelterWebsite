@@ -96,9 +96,25 @@ model Animal {
   careRecords          AnimalCareRecord[]
   weightRecords        AnimalWeightRecord[]
   favorites            FavoriteAnimal[]
+  contactInquiries     ContactInquiry[]
 
   @@index([archivedAt, adoptionStatus, id], map: "animals_catalog_status_idx")
   @@map("animals")
+}
+
+model ContactInquiry {
+  id        Int      @id @default(autoincrement()) @map("inquiry_id")
+  animalId  Int?     @map("animal_id")
+  name      String   @db.VarChar(100)
+  email     String   @db.VarChar(255)
+  message   String   @db.VarChar(2000)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  animal Animal? @relation(fields: [animalId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([animalId])
+  @@index([createdAt, id])
+  @@map("contact_inquiries")
 }
 
 model FavoriteAnimal {

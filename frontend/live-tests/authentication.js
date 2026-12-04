@@ -263,6 +263,101 @@ async function addEmployee(page, role, email) {
   return card;
 }
 
+live('PA2-8 accepts both public inquiry types and restricts the persisted inbox to employees', async ({ origin, newPage }) => {
+  const animal = await database.client.animal.create({ data: {
+    name: 'Inquiry Fixture', species: 'Cat', age: 24, gender: 'Unknown', adoptionStatus: 'Available',
+    admissionDate: new Date('2026-11-29')
+  } });
+  const guest = await newPage({ viewport: { width: 390, height: 844 } });
+  await goto(guest, '/home');
+  await button(guest, 'Contact').click();
+  await expect(heading(guest, 'Contact the Shelter')).toBeVisible();
+  await expect(heading(guest, 'Demonstration contact information')).toBeVisible();
+  await expect(guest.getByRole('link', { name: '(417) 555-0100' })).toHaveAttribute('href', 'tel:+14175550100');
+  await expect(guest.getByRole('link', { name: 'shelter@example.invalid' })).toHaveAttribute('href', 'mailto:shelter@example.invalid');
+  assert.equal(await guest.evaluate(() => document.documentElement.scrollWidth), 390);
+
+  const sender = { name: 'Inquiry Visitor', email: testAddress('inquiry-sender') };
+  async function submit(message) {
+    const name = guest.getByLabel('Your name');
+    await name.focus();
+    await guest.keyboard.type(sender.name);
+    await guest.keyboard.press('Tab');
+    await expect(guest.getByLabel('Email address')).toBeFocused();
+    await guest.getByLabel('Email address').fill(sender.email);
+    await guest.getByLabel('Message').fill(message);
+    assert.equal(await withResponse(guest, 'POST', '/inquiries', () => button(guest, 'Send inquiry').click()), 201);
+    await expect(statusMessage(guest, 'Your inquiry was submitted.')).toBeVisible();
+  }
+  assert.equal(await apiStatus(guest, '/staff/inquiries'), 401);
+  const denied = await guest.request.post('/api/v1/inquiries', {
+    headers: { Origin: origin }, data: { ...sender, message: 'Missing CSRF' }
+  });
+  assert.equal(denied.status(), 403);
+  assert.equal((await denied.json()).error.code, 'CSRF_INVALID');
+  await submit('Can I visit the shelter?');
+  await goto(guest, `/animals/${animal.id}`);
+  await button(guest, `Ask about ${animal.name}`).click();
+  await expect(guest).toHaveURL(`/animals/${animal.id}/contact`);
+  await guest.reload({ waitUntil: 'domcontentloaded' });
+  await expect(heading(guest, `Ask about ${animal.name}`)).toBeVisible();
+  await submit('Is this animal available to meet?');
+  assert.deepEqual(await database.client.contactInquiry.findMany({
+    where: { email: sender.email }, orderBy: { id: 'asc' }, select: { animalId: true, message: true }
+  }), [
+    { animalId: null, message: 'Can I visit the shelter?' },
+    { animalId: animal.id, message: 'Is this animal available to meet?' }
+  ]);
+
+  const adopter = await newPage();
+  const email = testAddress('inquiry-adopter');
+  const password = testPassword();
+  await register(adopter, email, password);
+  assert.equal(await signIn(adopter, email, password), 200);
+  assert.equal(await apiStatus(adopter, '/staff/inquiries'), 403);
+  await goto(adopter, '/admin-inquiries');
+  await expect(heading(adopter, 'Access denied')).toBeVisible();
+
+  const admin = await newPage();
+  await goto(admin, '/login');
+  assert.equal(await signIn(admin, administrator.email, administrator.password), 200);
+  await button(admin, 'Inquiries').click();
+  await expect(heading(admin, 'Shelter Inquiries')).toBeVisible();
+  await expect(heading(admin, 'General inquiry')).toBeVisible();
+  await expect(heading(admin, `About ${animal.name}`)).toBeVisible();
+  await expect(admin.getByText('Is this animal available to meet?', { exact: true })).toBeVisible();
+  const listing = await admin.request.get('/api/v1/staff/inquiries?limit=1');
+  assert.equal(listing.status(), 200);
+  assert.equal(listing.headers()['cache-control'], 'no-store');
+  const { data } = await listing.json();
+  assert.equal(data.total, 2);
+  assert.equal(data.items.length, 1);
+  assert.equal(data.items[0].animal.id, animal.id);
+
+  await database.client.animal.update({ where: { id: animal.id },
+    data: { archivedAt: new Date(), archiveReason: 'Inquiry retention test' } });
+  const csrf = (await (await guest.request.get('/api/v1/auth/csrf')).json()).data.csrfToken;
+  for (const [body, code] of [
+    [{ ...sender, message: '   ' }, 400],
+    [{ ...sender, animalId: animal.id, message: 'Archived animal request' }, 404]
+  ]) {
+    const response = await guest.request.post('/api/v1/inquiries', {
+      headers: { Origin: origin, 'X-CSRF-Token': csrf }, data: body
+    });
+    assert.equal(response.status(), code);
+  }
+  const headers = { Origin: origin, 'X-CSRF-Token': csrf };
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    assert.equal((await guest.request.post('/api/v1/inquiries', {
+      headers, data: { ...sender, message: '   ' }
+    })).status(), 400);
+  }
+  assert.equal((await guest.request.post('/api/v1/inquiries', {
+    headers, data: { ...sender, message: 'Over the rate limit' }
+  })).status(), 429);
+  assert.equal(await database.client.contactInquiry.count({ where: { email: sender.email } }), 2);
+});
+
 live('Adopter registration, login, session refresh, persisted profile, logout and protected routes', async ({ newPage }) => {
   const page = await newPage();
   const email = testAddress('adopter');

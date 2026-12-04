@@ -3,6 +3,7 @@ export default function AdopterNavigation({ user, onNavigate, currentPage }) {
         ['home', 'Home'],
         ['animals', 'Browse Animals'],
         ['volunteer', 'Volunteer'],
+        ['contact', 'Contact'],
         ...(user?.role === 'Adopter' ? [['applications', 'My Applications'], ['favorites', 'Favorites'],
             ['volunteer-schedule', 'My Volunteer Schedule']] : [])
     ];

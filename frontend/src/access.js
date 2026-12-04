@@ -1,6 +1,6 @@
 export const internalRoles = ['Staff', 'Manager', 'Administrator'];
 
-const operations = ['dashboard', 'animals', 'applications', 'medical-records', 'appointments', 'inventory'];
+const operations = ['dashboard', 'animals', 'applications', 'medical-records', 'appointments', 'inventory', 'inquiries'];
 
 export function hasPermission(user, permission) {
   if (!internalRoles.includes(user?.role) || user.accountStatus !== 'Active' || user.staff?.employmentStatus !== 'Active') return false;
@@ -18,6 +18,7 @@ const pagePermissions = {
   'admin-medical-records': 'medical-records',
   'admin-appointments': 'appointments',
   'admin-inventory': 'inventory',
+  'admin-inquiries': 'inquiries',
   'admin-users': 'users',
   'admin-staff-schedule': 'staff-schedule',
   'admin-volunteers': 'volunteers'
@@ -33,7 +34,7 @@ export function resolvePage(page, user) {
     if (!user) return 'login';
     return hasPermission(user, pagePermissions[page]) ? page : 'forbidden';
   }
-  if (['home', 'animals', 'animal-details', 'volunteer'].includes(page)) return page;
+  if (['home', 'animals', 'animal-details', 'volunteer', 'contact'].includes(page)) return page;
   if (['volunteer-application', 'volunteer-schedule'].includes(page)) {
     return user ? (user.role === 'Adopter' && user.accountStatus === 'Active' ? page : 'forbidden') : 'login';
   }

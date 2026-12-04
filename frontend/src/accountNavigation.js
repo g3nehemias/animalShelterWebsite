@@ -4,13 +4,15 @@ export function readRoute(browser) {
   const { pathname, search, hash } = browser.location;
   const path = pathname.slice(1).replace(/\/$/, '');
   const profileId = /^animals\/(\d+)$/.exec(path)?.[1];
-  const page = profileId ? 'animal-details' : path;
+  const contactAnimalId = /^animals\/(\d+)\/contact$/.exec(path)?.[1];
+  const page = contactAnimalId ? 'contact' : profileId ? 'animal-details' : path;
   let token;
   if (['reset-password', 'activate-account'].includes(page) && hash) {
     token = new URLSearchParams(hash.slice(1)).get('token');
     browser.history.replaceState(browser.history.state, '', pathname + search);
   }
-  return { page, token, animalId: profileId ? Number(profileId) : browser.history.state?.animalId };
+  const linkedAnimalId = contactAnimalId ?? profileId;
+  return { page, token, animalId: linkedAnimalId ? Number(linkedAnimalId) : browser.history.state?.animalId };
 }
 
 export function useAccountNavigation(initialRoute) {
@@ -30,7 +32,7 @@ export function useAccountNavigation(initialRoute) {
   function navigate(page, animal) {
     const keepAnimal = page === 'application' || (route.page === 'application' && page === 'animal-details');
     const animalId = animal?.id ?? (keepAnimal ? route.animalId : undefined);
-    const path = page ? `/${page}` : '/';
+    const path = page === 'contact' && animalId ? `/animals/${animalId}/contact` : page ? `/${page}` : '/';
     if (window.location.pathname !== path || animalId !== route.animalId) {
       window.history.pushState({ animalId }, '', path);
     }

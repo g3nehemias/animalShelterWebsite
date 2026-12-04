@@ -43,6 +43,7 @@ export const expectedSrsColumns = Object.entries(srsColumns).flatMap(([table, co
 );
 
 export const expectedPrimaryKeys = [
+  'contact_inquiries.inquiry_id',
   ...Object.entries(srsColumns).map(([table, columns]) => `${table}.${columns.split(':')[0]}`),
   '_prisma_migrations.id',
   'adoption_appointments.appointment_id',

@@ -193,6 +193,15 @@ Validation errors return 400, account access failures return 401 or 403, and mis
 
 Management changes recheck actor access under the existing account lock. Scheduling then locks the Adopter and opportunity before rechecking constraints. Cascades lock affected assignment rows in ID order and share the transaction of the triggering change. The database hook covers Adopter account status and role changes while the existing internal account routes retain their employee scope.
 
+## Shelter contact inquiries
+
+| Method and path | Access | Result |
+| --- | --- | --- |
+| `POST /api/v1/inquiries` | Public with origin and CSRF checks. Eight attempts per 15 minutes per client address. | Accepts `name`, `email`, `message`, and optional `animalId` for a publicly visible animal. Returns HTTP 201 after storing the inquiry. |
+| `GET /api/v1/staff/inquiries` | Active Staff, Managers, and Administrators. | Lists newest inquiries first with `page` and `limit`. Includes sender contact details, message, submitted time, and the linked animal when applicable. |
+
+The inbox is read-only and responses use `Cache-Control: no-store`. Archiving an animal preserves its existing inquiries and prevents new submissions about that animal.
+
 ## Medical records and health summaries
 
 Routes use the `/api/v1` prefix. Protected operations require an active Staff, Manager, or Administrator account with active employment. Writes require the existing browser origin and CSRF token. The Administrator-only account API owns veterinarian eligibility.

@@ -74,6 +74,12 @@ For a manual workflow, use a disposable deployment with separate employee and gu
 
 The live suite exercises medical routes through the real frontend and a disposable PostgreSQL database. It verifies teardown and compares read-only development table and sequence fingerprints.
 
+### PA2-8 shelter contact and inquiries
+
+Open **Contact** from public navigation for general inquiries, or select **Ask about** on a public animal profile to open the same form for that animal. The contact page labels its phone, email, and hours as demonstration information. Active employees can review stored submissions in **Inquiries**. This workflow stores messages for staff review.
+
+For a submission demo, apply the contact-inquiry migration to a verified disposable database, regenerate Prisma Client, and start the current API. Submit one inquiry from each entry point and verify that both appear in the staff inbox. Check that a signed-out visitor or Adopter cannot open the inbox.
+
 ## Manual browser checks with Mailpit
 
 Run account-changing checks against a disposable local backend and database. Set up a separate checkout with its own backend `.env`, a dedicated PostgreSQL host port, and a distinct Compose project. Run `docker compose -p asms-browser up -d postgres` in that checkout and verify the disposable target with `npm.cmd run db:verify` before applying migrations or initializing a test Administrator. Use backend port `3001` if the primary server is on `3000`, keep `MAIL_MODE=local`, and point this frontend at the disposable API with `$env:VITE_API_BASE_URL = 'http://localhost:3001/api/v1'` before starting Vite.

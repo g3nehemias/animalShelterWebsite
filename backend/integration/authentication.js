@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { createApp } from '../src/app.js';
@@ -95,7 +95,9 @@ export function registerAuthenticationTests(isolated) {
 
     await context.test('migrations are checksummed, email normalized, and internal Staff consistency is deferred', async () => {
       const migrations = await db.$queryRaw`SELECT migration_name AS name, checksum FROM _prisma_migrations ORDER BY migration_name`;
-      assert.equal(migrations.length, 6);
+      const expected = readdirSync(new URL('../prisma/migrations/', import.meta.url), { withFileTypes: true })
+        .filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
+      assert.deepEqual(migrations.map(({ name }) => name), expected);
       for (const { name, checksum } of migrations) {
         const sql = readFileSync(new URL('../prisma/migrations/' + name + '/migration.sql', import.meta.url));
         assert.equal(createHash('sha256').update(sql).digest('hex'), checksum);
